@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#090909">
+  <meta name="description" content="FOSKY STUDIO — private offline mixing and mastering workspace.">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <title>FOSKY STUDIO</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#"><span class="brand-mark">F</span><span>FOSKY <b>STUDIO</b><small>PERSONAL AUDIO WORKSPACE</small></span></a>
+    <div class="top-actions"><span id="offlineStatus" class="status">● LOCAL ENGINE</span><button id="saveProject" class="outline">Save project</button><button id="exportMix" class="gold">Export mix</button></div>
+  </header>
+
+  <main class="shell">
+    <section class="hero">
+      <div><p class="eyebrow">YOUR SOUND. YOUR STANDARD.</p><h1>Make it sound <em>finished.</em></h1><p class="muted">A private mixing and mastering workspace. Your audio stays on this device.</p></div>
+      <div class="project-meta"><label>PROJECT NAME<input id="projectName" value="Untitled FOSKY Project"></label><label>SESSION<input value="Offline session" readonly></label></div>
+    </section>
+
+    <nav class="tabs" aria-label="Workspace">
+      <button class="tab active" data-panel="mix">01 &nbsp; MIXING</button>
+      <button class="tab" data-panel="master">02 &nbsp; MASTERING</button>
+      <button class="tab" data-panel="export">03 &nbsp; EXPORT</button>
+    </nav>
+
+    <section id="mix" class="panel active">
+      <div class="section-head"><div><p class="eyebrow">MULTITRACK WORKSPACE</p><h2>Mixing console</h2></div><label class="file-button">＋ Import audio tracks<input id="audioFiles" type="file" accept="audio/*" multiple></label></div>
+      <div class="transport">
+        <button id="playAll" class="gold">▶ Play mix</button><button id="stopAll" class="outline">■ Stop</button><span id="transportTime">00:00</span><span class="muted small">Import a beat, vocal takes, stems or recorded audio.</span>
+      </div>
+      <div id="trackList" class="track-list"><div class="empty"><div class="empty-icon">♫</div><b>Your session is empty</b><p>Import audio files to create your first multitrack session.</p></div></div>
+      <div class="record-card">
+        <div><p class="eyebrow">VOCAL CAPTURE</p><h3>Record directly into your session</h3><p class="muted small">Microphone access requires a secure context (HTTPS or localhost). Headphones are recommended to prevent bleed.</p></div>
+        <div class="record-actions"><select id="inputDevice"><option value="">Default microphone</option></select><button id="recordBtn" class="outline">● Start recording</button><span id="recordStatus" class="small muted">Ready</span></div>
+      </div>
+    </section>
+
+    <section id="master" class="panel">
+      <div class="section-head"><div><p class="eyebrow">STEREO BUS PROCESSING</p><h2>Mastering chain</h2></div><span class="pill">LIVE PREVIEW</span></div>
+      <p class="muted">These controls process the combined mix in real time. Start gently; compare with bypass and keep headroom.</p>
+      <div class="master-grid">
+        <article class="module"><div class="module-head"><h3>Master EQ</h3><label class="switch"><input id="eqEnabled" type="checkbox" checked><span></span></label></div>
+          <label>Low shelf <output id="lowVal">0 dB</output><input id="lowGain" type="range" min="-12" max="12" step=".5" value="0"></label>
+          <label>Presence <output id="midVal">0 dB</output><input id="midGain" type="range" min="-12" max="12" step=".5" value="0"></label>
+          <label>High shelf <output id="highVal">0 dB</output><input id="highGain" type="range" min="-12" max="12" step=".5" value="0"></label>
+        </article>
+        <article class="module"><div class="module-head"><h3>Compressor</h3><label class="switch"><input id="compEnabled" type="checkbox"><span></span></label></div>
+          <label>Threshold <output id="thresholdVal">-18 dB</output><input id="threshold" type="range" min="-36" max="0" value="-18"></label>
+          <label>Ratio <output id="ratioVal">2:1</output><input id="ratio" type="range" min="1" max="10" step=".5" value="2"></label>
+          <label>Attack <output id="attackVal">15 ms</output><input id="attack" type="range" min="1" max="100" value="15"></label>
+          <label>Release <output id="releaseVal">180 ms</output><input id="release" type="range" min="50" max="500" value="180"></label>
+        </article>
+        <article class="module"><div class="module-head"><h3>Stereo width</h3><label class="switch"><input id="widthEnabled" type="checkbox"><span></span></label></div>
+          <label>Width <output id="widthVal">100%</output><input id="width" type="range" min="0" max="150" value="100"></label>
+          <p class="hint">Width control is a simple stereo balance preview. Check mono compatibility before export.</p>
+        </article>
+        <article class="module"><div class="module-head"><h3>Output limiter</h3><label class="switch"><input id="limiterEnabled" type="checkbox" checked><span></span></label></div>
+          <label>Output ceiling <output id="ceilingVal">-1.0 dB</output><input id="ceiling" type="range" min="-6" max="0" step=".1" value="-1"></label>
+          <p class="hint">A safety limiter is not a substitute for careful gain staging or true-peak measurement.</p>
+        </article>
+      </div>
+      <div class="meter-row"><div><span class="eyebrow">OUTPUT PEAK</span><strong id="peakReadout">— dBFS</strong></div><div class="meter"><span id="peakBar"></span></div><button id="masterBypass" class="outline">Bypass master chain</button></div>
+    </section>
+
+    <section id="export" class="panel">
+      <div class="section-head"><div><p class="eyebrow">DELIVERY</p><h2>Export your mix</h2></div></div>
+      <div class="export-card"><h3>Mixdown</h3><p class="muted">Export a stereo WAV mixdown from the current session. MP3 encoding and advanced mastering render will be added in a later engine phase.</p><label>WAV bit depth<select id="bitDepth"><option value="16">16-bit PCM</option><option value="24" selected>24-bit PCM (planned)</option><option value="32">32-bit float (planned)</option></select></label><button id="renderWav" class="gold">Render WAV mixdown</button><p id="exportStatus" class="small muted">No export rendered yet.</p></div>
+    </section>
+
+    <footer><span>FOSKY STUDIO</span><span>PRIVATE • LOCAL-FIRST • OFFLINE READY</span></footer>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

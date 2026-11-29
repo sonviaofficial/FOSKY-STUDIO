@@ -1,0 +1,12 @@
+{
+  "name": "FOSKY STUDIO",
+  "short_name": "FOSKY STUDIO",
+  "description": "Private offline mixing and mastering studio",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#090909",
+  "theme_color": "#090909",
+  "orientation": "any",
+  "icons": [{"src":"icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]
+}
