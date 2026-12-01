@@ -18,22 +18,104 @@ function initAudio(){
   masterInput.connect(lowEQ); lowEQ.connect(midEQ); midEQ.connect(highEQ); highEQ.connect(compressor); compressor.connect(limiter); limiter.connect(masterGain); masterGain.connect(analyser); analyser.connect(audioCtx.destination);
   requestAnimationFrame(meterLoop);
 }
-function dbToGain(db){return Math.pow(10,db/20)}
-function formatTime(s){s=Math.max(0,Math.floor(s));return `${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`}
-function drawTracks(){
-  const list=$('trackList');
-  if(!tracks.length){list.innerHTML='<div class="empty"><div class="empty-icon">♫</div><b>Your session is empty</b><p>Import audio files to create your first multitrack session.</p></div>';return}
-  list.innerHTML='';
-  tracks.forEach((t,i)=>{
-    const el=document.createElement('div');el.className='track';
-    const name=document.createElement('div');name.innerHTML=`<div class="track-name"></div><div class="track-meta">${formatTime(t.buffer.duration)} • AUDIO</div>`;name.querySelector('.track-name').textContent=t.name;
-    const wave=document.createElement('div');wave.className='wave';wave.title='Audio clip loaded';
-    const vol=document.createElement('label');vol.innerHTML='VOLUME <output>${Math.round(t.gain*100)}%</output>';const range=document.createElement('input');range.type='range';range.min=0;range.max=1.5;range.step=.01;range.value=t.gain;range.addEventListener('input',()=>{t.gain=+range.value;vol.querySelector('output').textContent=Math.round(t.gain*100)+'%';if(t.node)t.node.gain.value=t.gain});vol.append(range);
-    const pan=document.createElement('label');pan.innerHTML='PAN <output>${Math.round(t.pan*100)}</output>';const p=document.createElement('input');p.type='range';p.min=-1;p.max=1;p.step=.01;p.value=t.pan;p.addEventListener('input',()=>{t.pan=+p.value;pan.querySelector('output').textContent=Math.round(t.pan*100);if(t.panner)t.panner.pan.value=t.pan});pan.append(p);
-    const actions=document.createElement('div');const mute=document.createElement('button');mute.className='outline';mute.textContent=t.muted?'Unmute':'Mute';mute.onclick=()=>{t.muted=!t.muted;if(t.node)t.node.gain.value=t.muted?0:t.gain;mute.textContent=t.muted?'Unmute':'Mute'};const del=document.createElement('button');del.className='outline';del.textContent='×';del.title='Remove track';del.onclick=()=>{stopTrack(t);tracks=tracks.filter(x=>x!==t);drawTracks()};actions.append(mute,del);
-    el.append(name,wave,vol,pan,actions);list.append(el);
+
+function trackAudible(t){
+  const hasSolo=tracks.some(x=>x.solo);
+  return !t.muted&&(!hasSolo||t.solo);
+}
+
+function refreshTrackLevels(){
+  tracks.forEach(t=>{
+    if(t.node)t.node.gain.value=trackAudible(t)?t.gain:0;
   });
 }
+
+function drawTracks(){
+  const list=$('trackList');
+  if(!tracks.length){
+    list.innerHTML='<div class="empty"><div class="empty-icon">♫</div><b>Your session is empty</b><p>Import audio files to create your first multitrack session.</p></div>';
+    return;
+  }
+  list.innerHTML='';
+  tracks.forEach((t,i)=>{
+    const el=document.createElement('div');
+    el.className='track';
+
+    const name=document.createElement('div');
+    name.innerHTML=`<div class="track-name"></div><div class="track-meta">${formatTime(t.buffer.duration)} • AUDIO</div>`;
+    name.querySelector('.track-name').textContent=t.name;
+
+    const wave=document.createElement('div');
+    wave.className='wave';
+    wave.title='Audio clip loaded';
+
+    const vol=document.createElement('label');
+    vol.innerHTML=`VOLUME <output>${Math.round(t.gain*100)}%</output>`;
+    const range=document.createElement('input');
+    range.type='range';
+    range.min=0;
+    range.max=1.5;
+    range.step=.01;
+    range.value=t.gain;
+    range.addEventListener('input',()=>{
+      t.gain=+range.value;
+      vol.querySelector('output').textContent=Math.round(t.gain*100)+'%';
+      refreshTrackLevels();
+    });
+    vol.append(range);
+
+    const pan=document.createElement('label');
+    pan.innerHTML=`PAN <output>${Math.round(t.pan*100)}</output>`;
+    const p=document.createElement('input');
+    p.type='range';
+    p.min=-1;
+    p.max=1;
+    p.step=.01;
+    p.value=t.pan;
+    p.addEventListener('input',()=>{
+      t.pan=+p.value;
+      pan.querySelector('output').textContent=Math.round(t.pan*100);
+      if(t.panner)t.panner.pan.value=t.pan;
+    });
+    pan.append(p);
+
+    const actions=document.createElement('div');
+
+    const solo=document.createElement('button');
+    solo.className='outline';
+    solo.textContent=t.solo?'Solo ON':'Solo';
+    solo.onclick=()=>{
+      t.solo=!t.solo;
+      solo.textContent=t.solo?'Solo ON':'Solo';
+      refreshTrackLevels();
+    };
+
+    const mute=document.createElement('button');
+    mute.className='outline';
+    mute.textContent=t.muted?'Unmute':'Mute';
+    mute.onclick=()=>{
+      t.muted=!t.muted;
+      mute.textContent=t.muted?'Unmute':'Mute';
+      refreshTrackLevels();
+    };
+
+    const del=document.createElement('button');
+    del.className='outline';
+    del.textContent='×';
+    del.title='Remove track';
+    del.onclick=()=>{
+      stopTrack(t);
+      tracks=tracks.filter(x=>x!==t);
+      drawTracks();
+      refreshTrackLevels();
+    };
+
+    actions.append(solo,mute,del);
+    el.append(name,wave,vol,pan,actions);
+    list.append(el);
+  });
+}
+
 function stopTrack(t){if(t.source){try{t.source.stop()}catch{}t.source.disconnect();t.source=null}}
 $('audioFiles').addEventListener('change',async e=>{
   initAudio(); if(audioCtx.state==='suspended') await audioCtx.resume();
@@ -42,7 +124,7 @@ $('audioFiles').addEventListener('change',async e=>{
 });
 function playMix(){
   initAudio();audioCtx.resume();stopMix();const now=audioCtx.currentTime;
-  tracks.forEach(t=>{const src=audioCtx.createBufferSource(),g=audioCtx.createGain(),p=audioCtx.createStereoPanner();src.buffer=t.buffer;g.gain.value=t.muted?0:t.gain;p.pan.value=t.pan;src.connect(g);g.connect(p);p.connect(masterInput);src.start(now);t.source=src;t.node=g;t.panner=p;src.onended=()=>{t.source=null}});
+  tracks.forEach(t=>{const src=audioCtx.createBufferSource(),g=audioCtx.createGain(),p=audioCtx.createStereoPanner();src.buffer=t.buffer;g.gain.value=trackAudible(t)?t.gain:0;p.pan.value=t.pan;src.connect(g);g.connect(p);p.connect(masterInput);src.start(now);t.source=src;t.node=g;t.panner=p;src.onended=()=>{t.source=null}});
   startedAt=Date.now();clearInterval(timerId);timerId=setInterval(()=>{$('transportTime').textContent=formatTime((Date.now()-startedAt)/1000)},250);
 }
 function stopMix(){tracks.forEach(stopTrack);clearInterval(timerId)}
@@ -92,7 +174,7 @@ $('renderWav').onclick=()=>{
   const rate=tracks[0].buffer.sampleRate,channels=2,length=Math.max(...tracks.map(t=>t.buffer.length));
   const offline=new OfflineAudioContext(channels,length,rate);
   const sum=offline.createGain();sum.connect(offline.destination);
-  tracks.forEach(t=>{if(t.muted)return;const src=offline.createBufferSource(),g=offline.createGain(),p=offline.createStereoPanner();src.buffer=t.buffer;g.gain.value=t.gain;p.pan.value=t.pan;src.connect(g);g.connect(p);p.connect(sum);src.start(0)});
+  tracks.forEach(t=>if(!trackAudible(t))return;const src=offline.createBufferSource(),g=offline.createGain(),p=offline.createStereoPanner();src.buffer=t.buffer;g.gain.value=t.gain;p.pan.value=t.pan;src.connect(g);g.connect(p);p.connect(sum);src.start(0)});
   $('exportStatus').textContent='Rendering WAV…';
   offline.startRendering().then(buf=>{download(encodeWav(buf),($('projectName').value||'FOSKY-Mix').replace(/[^\w-]+/g,'_')+'.wav');$('exportStatus').textContent='WAV mixdown rendered (16-bit PCM).'}).catch(e=>$('exportStatus').textContent='Render failed: '+e.message);
 };
