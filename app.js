@@ -127,7 +127,7 @@ position.append(offset);
     };
 
     actions.append(solo,mute,del);
-    el.append(name,wave,vol,pan,actions);
+    el.append(name,wave,position,vol,pan,actions);
     list.append(el);
   });
 }
@@ -170,9 +170,23 @@ document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelect
 function projectData(){return {version:1,name:$('projectName').value,tracks:tracks.map(t=>({name:t.name,gain:t.gain,pan:t.pan,muted:t.muted,buffer:t.buffer}))}}
 $('saveProject').onclick=async()=>{
   if(!tracks.length){alert('Import or record at least one track before saving.');return}
-  const data=projectData();const payload={version:1,name:data.name,tracks:[]};
-  for(const t of tracks){const wav=encodeWav(t.buffer);payload.tracks.push({name:t.name,gain:t.gain,pan:t.pan,muted:t.muted,data:Array.from(new Uint8Array(await wav.arrayBuffer()))})}
-  const blob=new Blob([JSON.stringify(payload)],{type:'application/json'});download(blob,(data.name||'fosky-project').replace(/[^\w-]+/g,'_')+'.foskyproject');
+const data=projectData();
+const payload={version:1,name:data.name,tracks:[]};
+
+for(const t of tracks){
+  const wav=encodeWav(t.buffer);
+  payload.tracks.push({
+    name:t.name,
+    gain:t.gain,
+    pan:t.pan,
+    muted:t.muted,
+    offset:t.offset||0,
+    data:Array.from(new Uint8Array(await wav.arrayBuffer()))
+  });
+}
+
+const blob=new Blob([JSON.stringify(payload)],{type:'application/json'});
+download(blob,(data.name||'fosky-project').replace(/[^\w-]+/g,'_')+'.foskyproject');
 };
 function encodeWav(buffer){
   const channels=buffer.numberOfChannels,samples=buffer.length,rate=buffer.sampleRate,bits=16,block=channels*bits/8;
