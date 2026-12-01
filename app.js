@@ -48,6 +48,22 @@ function drawTracks(){
     const wave=document.createElement('div');
     wave.className='wave';
     wave.title='Audio clip loaded';
+    const position=document.createElement('label');
+position.innerHTML=`START POSITION <output>${(t.offset||0).toFixed(1)}s</output>`;
+
+const offset=document.createElement('input');
+offset.type='range';
+offset.min=0;
+offset.max=120;
+offset.step=.1;
+offset.value=t.offset||0;
+
+offset.addEventListener('input',()=>{
+  t.offset=+offset.value;
+  position.querySelector('output').textContent=t.offset.toFixed(1)+'s';
+});
+
+position.append(offset);
 
     const vol=document.createElement('label');
     vol.innerHTML=`VOLUME <output>${Math.round(t.gain*100)}%</output>`;
@@ -124,7 +140,7 @@ $('audioFiles').addEventListener('change',async e=>{
 });
 function playMix(){
   initAudio();audioCtx.resume();stopMix();const now=audioCtx.currentTime;
-  tracks.forEach(t=>{const src=audioCtx.createBufferSource(),g=audioCtx.createGain(),p=audioCtx.createStereoPanner();src.buffer=t.buffer;g.gain.value=trackAudible(t)?t.gain:0;p.pan.value=t.pan;src.connect(g);g.connect(p);p.connect(masterInput);src.start(now);t.source=src;t.node=g;t.panner=p;src.onended=()=>{t.source=null}});
+  tracks.forEach(t=>{const src=audioCtx.createBufferSource(),g=audioCtx.createGain(),p=audioCtx.createStereoPanner();src.buffer=t.buffer;g.gain.value=trackAudible(t)?t.gain:0;p.pan.value=t.pan;src.connect(g);g.connect(p);p.connect(masterInput);src.start(now+(t.offset||0));t.source=src;t.node=g;t.panner=p;src.onended=()=>{t.source=null}});
   startedAt=Date.now();clearInterval(timerId);timerId=setInterval(()=>{$('transportTime').textContent=formatTime((Date.now()-startedAt)/1000)},250);
 }
 function stopMix(){tracks.forEach(stopTrack);clearInterval(timerId)}
@@ -168,16 +184,56 @@ function encodeWav(buffer){
   return new Blob([out],{type:'audio/wav'});
 }
 function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+
 $('renderWav').onclick=()=>{
-  if(!tracks.length){$('exportStatus').textContent='Import audio tracks before rendering.';return}
-  // Offline mixdown at project sample rate. Track gain and pan are applied.
-  const rate=tracks[0].buffer.sampleRate,channels=2,length=Math.max(...tracks.map(t=>t.buffer.length));
+  if(!tracks.length){
+    $('exportStatus').textContent='Import audio tracks before rendering.';
+    return;
+  }
+
+  const rate=tracks[0].buffer.sampleRate;
+  const channels=2;
+
+  const length=Math.max(...tracks.map(t=>
+    Math.ceil((t.offset||0)*rate)+t.buffer.length
+  ));
+
   const offline=new OfflineAudioContext(channels,length,rate);
-  const sum=offline.createGain();sum.connect(offline.destination);
-  tracks.forEach(t=>if(!trackAudible(t))return;const src=offline.createBufferSource(),g=offline.createGain(),p=offline.createStereoPanner();src.buffer=t.buffer;g.gain.value=t.gain;p.pan.value=t.pan;src.connect(g);g.connect(p);p.connect(sum);src.start(0)});
+
+  const sum=offline.createGain();
+  sum.connect(offline.destination);
+
+  tracks.forEach(t=>{
+    if(!trackAudible(t))return;
+
+    const src=offline.createBufferSource();
+    const g=offline.createGain();
+    const p=offline.createStereoPanner();
+
+    src.buffer=t.buffer;
+    g.gain.value=t.gain;
+    p.pan.value=t.pan;
+
+    src.connect(g);
+    g.connect(p);
+    p.connect(sum);
+
+    src.start(t.offset||0);
+  });
+
   $('exportStatus').textContent='Rendering WAV…';
-  offline.startRendering().then(buf=>{download(encodeWav(buf),($('projectName').value||'FOSKY-Mix').replace(/[^\w-]+/g,'_')+'.wav');$('exportStatus').textContent='WAV mixdown rendered (16-bit PCM).'}).catch(e=>$('exportStatus').textContent='Render failed: '+e.message);
+
+  offline.startRendering().then(buf=>{
+    download(
+      encodeWav(buf),
+      ($('projectName').value||'FOSKY-Mix').replace(/[^\w-]+/g,'_')+'.wav'
+    );
+    $('exportStatus').textContent='WAV mixdown rendered (16-bit PCM).';
+  }).catch(e=>{
+    $('exportStatus').textContent='Render failed: '+e.message;
+  });
 };
+
 $('exportMix').onclick=()=>$('renderWav').click();
 $('offlineStatus').textContent=navigator.onLine?'● LOCAL ENGINE':'● OFFLINE MODE';
 window.addEventListener('online',()=>$('offlineStatus').textContent='● LOCAL ENGINE');window.addEventListener('offline',()=>$('offlineStatus').textContent='● OFFLINE MODE');
