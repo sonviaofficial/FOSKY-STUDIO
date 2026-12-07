@@ -1,254 +1,1122 @@
-/* FOSKY STUDIO — local audio engine foundation */
+
+/* ==========================================
+   FOSKY STUDIO — AUDIO ENGINE
+   Arrangement • Playback • Mixer • Mastering
+========================================== */
+
 const $ = id => document.getElementById(id);
-let audioCtx, masterInput, masterGain, lowEQ, midEQ, highEQ, compressor, limiter, analyser;
-let tracks = [], mediaRecorder, recordedChunks = [], recordingStream, masterBypassed = false;
-let startedAt = 0, timerId = null;
 
-function initAudio(){
-  if(audioCtx) return;
-  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-  masterInput = audioCtx.createGain();
-  lowEQ = audioCtx.createBiquadFilter(); lowEQ.type='lowshelf'; lowEQ.frequency.value=120;
-  midEQ = audioCtx.createBiquadFilter(); midEQ.type='peaking'; midEQ.frequency.value=2500; midEQ.Q.value=0.8;
-  highEQ = audioCtx.createBiquadFilter(); highEQ.type='highshelf'; highEQ.frequency.value=9000;
-  compressor = audioCtx.createDynamicsCompressor();
-  limiter = audioCtx.createDynamicsCompressor(); limiter.threshold.value=-1; limiter.knee.value=0; limiter.ratio.value=20; limiter.attack.value=.001; limiter.release.value=.08;
-  masterGain = audioCtx.createGain();
-  analyser = audioCtx.createAnalyser(); analyser.fftSize=2048;
-  masterInput.connect(lowEQ); lowEQ.connect(midEQ); midEQ.connect(highEQ); highEQ.connect(compressor); compressor.connect(limiter); limiter.connect(masterGain); masterGain.connect(analyser); analyser.connect(audioCtx.destination);
-  requestAnimationFrame(meterLoop);
-}
+let audioContext;
+let masterGain;
+let lowEQ;
+let midEQ;
+let highEQ;
+let compressor;
+let limiter;
 
-function trackAudible(t){
-  const hasSolo=tracks.some(x=>x.solo);
-  return !t.muted&&(!hasSolo||t.solo);
-}
+let tracks = [];
+let selectedClip = null;
+let isPlaying = false;
+let playStartedAt = 0;
+let playTimer = null;
+let playheadPosition = 0;
+let zoom = 10;
+let recording = null;
+let mediaRecorder = null;
+let recordedChunks = [];
+let activeSources = [];
 
-function refreshTrackLevels(){
-  tracks.forEach(t=>{
-    if(t.node)t.node.gain.value=trackAudible(t)?t.gain:0;
-  });
-}
-
-function drawTracks(){
-  const list=$('trackList');
-  if(!tracks.length){
-    list.innerHTML='<div class="empty"><div class="empty-icon">♫</div><b>Your session is empty</b><p>Import audio files to create your first multitrack session.</p></div>';
-    return;
-  }
-  list.innerHTML='';
-  tracks.forEach((t,i)=>{
-    const el=document.createElement('div');
-    el.className='track';
-
-    const name=document.createElement('div');
-    name.innerHTML=`<div class="track-name"></div><div class="track-meta">${formatTime(t.buffer.duration)} • AUDIO</div>`;
-    name.querySelector('.track-name').textContent=t.name;
-
-    const wave=document.createElement('div');
-    wave.className='wave';
-    wave.title='Audio clip loaded';
-    const position=document.createElement('label');
-position.innerHTML=`START POSITION <output>${(t.offset||0).toFixed(1)}s</output>`;
-
-const offset=document.createElement('input');
-offset.type='range';
-offset.min=0;
-offset.max=120;
-offset.step=.1;
-offset.value=t.offset||0;
-
-offset.addEventListener('input',()=>{
-  t.offset=+offset.value;
-  position.querySelector('output').textContent=t.offset.toFixed(1)+'s';
-});
-
-position.append(offset);
-
-    const vol=document.createElement('label');
-    vol.innerHTML=`VOLUME <output>${Math.round(t.gain*100)}%</output>`;
-    const range=document.createElement('input');
-    range.type='range';
-    range.min=0;
-    range.max=1.5;
-    range.step=.01;
-    range.value=t.gain;
-    range.addEventListener('input',()=>{
-      t.gain=+range.value;
-      vol.querySelector('output').textContent=Math.round(t.gain*100)+'%';
-      refreshTrackLevels();
-    });
-    vol.append(range);
-
-    const pan=document.createElement('label');
-    pan.innerHTML=`PAN <output>${Math.round(t.pan*100)}</output>`;
-    const p=document.createElement('input');
-    p.type='range';
-    p.min=-1;
-    p.max=1;
-    p.step=.01;
-    p.value=t.pan;
-    p.addEventListener('input',()=>{
-      t.pan=+p.value;
-      pan.querySelector('output').textContent=Math.round(t.pan*100);
-      if(t.panner)t.panner.pan.value=t.pan;
-    });
-    pan.append(p);
-
-    const actions=document.createElement('div');
-
-    const solo=document.createElement('button');
-    solo.className='outline';
-    solo.textContent=t.solo?'Solo ON':'Solo';
-    solo.onclick=()=>{
-      t.solo=!t.solo;
-      solo.textContent=t.solo?'Solo ON':'Solo';
-      refreshTrackLevels();
-    };
-
-    const mute=document.createElement('button');
-    mute.className='outline';
-    mute.textContent=t.muted?'Unmute':'Mute';
-    mute.onclick=()=>{
-      t.muted=!t.muted;
-      mute.textContent=t.muted?'Unmute':'Mute';
-      refreshTrackLevels();
-    };
-
-    const del=document.createElement('button');
-    del.className='outline';
-    del.textContent='×';
-    del.title='Remove track';
-    del.onclick=()=>{
-      stopTrack(t);
-      tracks=tracks.filter(x=>x!==t);
-      drawTracks();
-      refreshTrackLevels();
-    };
-
-    actions.append(solo,mute,del);
-    el.append(name,wave,position,vol,pan,actions);
-    list.append(el);
-  });
-}
-
-function stopTrack(t){if(t.source){try{t.source.stop()}catch{}t.source.disconnect();t.source=null}}
-$('audioFiles').addEventListener('change',async e=>{
-  initAudio(); if(audioCtx.state==='suspended') await audioCtx.resume();
-  for(const file of e.target.files){try{const buffer=await audioCtx.decodeAudioData(await file.arrayBuffer());tracks.push({name:file.name,buffer,gain:1,pan:0,muted:false,source:null,node:null,panner:null})}catch(err){alert(`Could not decode ${file.name}. Try WAV, MP3, M4A or another browser-supported audio format.`)}}
-  drawTracks();e.target.value='';
-});
-function playMix(){
-  initAudio();audioCtx.resume();stopMix();const now=audioCtx.currentTime;
-  tracks.forEach(t=>{const src=audioCtx.createBufferSource(),g=audioCtx.createGain(),p=audioCtx.createStereoPanner();src.buffer=t.buffer;g.gain.value=trackAudible(t)?t.gain:0;p.pan.value=t.pan;src.connect(g);g.connect(p);p.connect(masterInput);src.start(now+(t.offset||0));t.source=src;t.node=g;t.panner=p;src.onended=()=>{t.source=null}});
-  startedAt=Date.now();clearInterval(timerId);timerId=setInterval(()=>{$('transportTime').textContent=formatTime((Date.now()-startedAt)/1000)},250);
-}
-function stopMix(){tracks.forEach(stopTrack);clearInterval(timerId)}
-$('playAll').onclick=playMix;$('stopAll').onclick=()=>{stopMix();$('transportTime').textContent='00:00'};
-const bindings=[['lowGain','lowVal','dB',v=>{if(lowEQ)lowEQ.gain.value=v}],['midGain','midVal','dB',v=>{if(midEQ)midEQ.gain.value=v}],['highGain','highVal','dB',v=>{if(highEQ)highEQ.gain.value=v}],['threshold','thresholdVal','dB',v=>{if(compressor)compressor.threshold.value=v}],['ratio','ratioVal',':1',v=>{if(compressor)compressor.ratio.value=v}],['attack','attackVal',' ms',v=>{if(compressor)compressor.attack.value=v/1000}],['release','releaseVal',' ms',v=>{if(compressor)compressor.release.value=v/1000}],['width','widthVal','%',()=>{}],['ceiling','ceilingVal',' dB',v=>{if(limiter)limiter.threshold.value=v}]];
-bindings.forEach(([id,out,suffix,fn])=>$(id).addEventListener('input',e=>{const v=+e.target.value;$(out).textContent=(id==='ratio'?v+suffix:v+suffix);fn(v)}));
-['eqEnabled','compEnabled','limiterEnabled'].forEach(id=>$(id).addEventListener('change',()=>{
-  if(!audioCtx)return;
-  lowEQ.gain.value=$('eqEnabled').checked?+$('lowGain').value:0;midEQ.gain.value=$('eqEnabled').checked?+$('midGain').value:0;highEQ.gain.value=$('eqEnabled').checked?+$('highGain').value:0;
-  compressor.threshold.value=$('compEnabled').checked?+$('threshold').value:0;compressor.ratio.value=$('compEnabled').checked?+$('ratio').value:1;
-  limiter.threshold.value=$('limiterEnabled').checked?+$('ceiling').value:0;limiter.ratio.value=$('limiterEnabled').checked?20:1;
-}));
-$('masterBypass').onclick=()=>{masterBypassed=!masterBypassed;if(!audioCtx)return;masterGain.gain.value=masterBypassed?0:1;$('masterBypass').textContent=masterBypassed?'Enable master chain':'Bypass master chain'};
-function meterLoop(){if(analyser){const data=new Uint8Array(analyser.fftSize);analyser.getByteTimeDomainData(data);let peak=0;for(const x of data)peak=Math.max(peak,Math.abs(x-128)/128);const db=peak?20*Math.log10(peak):-60;$('peakReadout').textContent=db.toFixed(1)+' dBFS';$('peakBar').style.width=Math.max(0,Math.min(100,(db+60)/60*100))+'%'}requestAnimationFrame(meterLoop)}
-$('recordBtn').onclick=async()=>{
-  try{
-    if(mediaRecorder&&mediaRecorder.state==='recording'){mediaRecorder.stop();$('recordBtn').textContent='● Start recording';$('recordStatus').textContent='Finishing recording…';return}
-    recordingStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
-    mediaRecorder=new MediaRecorder(recordingStream);recordedChunks=[];
-    mediaRecorder.ondataavailable=e=>{if(e.data.size)recordedChunks.push(e.data)};
-    mediaRecorder.onstop=async()=>{const blob=new Blob(recordedChunks,{type:mediaRecorder.mimeType||'audio/webm'});const file=new File([blob],`FOSKY-Vocal-${Date.now()}.webm`,{type:blob.type});const buffer=await audioCtx.decodeAudioData(await file.arrayBuffer());tracks.push({name:file.name,buffer,gain:1,pan:0,muted:false,source:null,node:null,panner:null});drawTracks();recordingStream.getTracks().forEach(t=>t.stop());$('recordStatus').textContent='Recording added to session'};
-    mediaRecorder.start();$('recordBtn').textContent='■ Stop recording';$('recordStatus').textContent='Recording…';
-  }catch(e){$('recordStatus').textContent='Microphone unavailable. Use HTTPS and allow microphone access.'}
+const state = {
+  bpm: 120,
+  projectName: "Untitled Project"
 };
-$('inputDevice').addEventListener('change',()=>{});
-document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab,.panel').forEach(x=>x.classList.remove('active'));b.classList.add('active');$(b.dataset.panel).classList.add('active')});
-function projectData(){return {version:1,name:$('projectName').value,tracks:tracks.map(t=>({name:t.name,gain:t.gain,pan:t.pan,muted:t.muted,buffer:t.buffer}))}}
-$('saveProject').onclick=async()=>{
-  if(!tracks.length){alert('Import or record at least one track before saving.');return}
-const data=projectData();
-const payload={version:1,name:data.name,tracks:[]};
 
-for(const t of tracks){
-  const wav=encodeWav(t.buffer);
-  payload.tracks.push({
-    name:t.name,
-    gain:t.gain,
-    pan:t.pan,
-    muted:t.muted,
-    offset:t.offset||0,
-    data:Array.from(new Uint8Array(await wav.arrayBuffer()))
-  });
-}
+/* ==========================================
+   AUDIO ENGINE INITIALIZATION
+========================================== */
 
-const blob=new Blob([JSON.stringify(payload)],{type:'application/json'});
-download(blob,(data.name||'fosky-project').replace(/[^\w-]+/g,'_')+'.foskyproject');
-};
-function encodeWav(buffer){
-  const channels=buffer.numberOfChannels,samples=buffer.length,rate=buffer.sampleRate,bits=16,block=channels*bits/8;
-  const out=new ArrayBuffer(44+samples*block),v=new DataView(out);let o=0;
-  const str=s=>{for(let i=0;i<s.length;i++)v.setUint8(o++,s.charCodeAt(i))};
-  str('RIFF');v.setUint32(o,36+samples*block,true);o+=4;str('WAVE');str('fmt ');v.setUint32(o,16,true);o+=4;v.setUint16(o,1,true);o+=2;v.setUint16(o,channels,true);o+=2;v.setUint32(o,rate,true);o+=4;v.setUint32(o,rate*block,true);o+=4;v.setUint16(o,block,true);o+=2;v.setUint16(o,bits,true);o+=2;str('data');v.setUint32(o,samples*block,true);o+=4;
-  const ch=Array.from({length:channels},(_,i)=>buffer.getChannelData(i));
-  for(let i=0;i<samples;i++)for(let c=0;c<channels;c++){let s=Math.max(-1,Math.min(1,ch[c][i]));v.setInt16(o,s<0?s*32768:s*32767,true);o+=2}
-  return new Blob([out],{type:'audio/wav'});
-}
-function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+async function initAudio() {
+  if (!audioContext) {
+    const AudioContextClass =
+      window.AudioContext || window.webkitAudioContext;
 
-$('renderWav').onclick=()=>{
-  if(!tracks.length){
-    $('exportStatus').textContent='Import audio tracks before rendering.';
-    return;
+    audioContext = new AudioContextClass();
+
+    masterGain = audioContext.createGain();
+
+    lowEQ = audioContext.createBiquadFilter();
+    lowEQ.type = "lowshelf";
+    lowEQ.frequency.value = 250;
+
+    midEQ = audioContext.createBiquadFilter();
+    midEQ.type = "peaking";
+    midEQ.frequency.value = 1000;
+    midEQ.Q.value = 1;
+
+    highEQ = audioContext.createBiquadFilter();
+    highEQ.type = "highshelf";
+    highEQ.frequency.value = 8000;
+
+    compressor = audioContext.createDynamicsCompressor();
+
+    limiter = audioContext.createDynamicsCompressor();
+    limiter.threshold.value = -3;
+    limiter.knee.value = 0;
+    limiter.ratio.value = 20;
+    limiter.attack.value = 0.003;
+    limiter.release.value = 0.08;
+
+    masterGain.connect(lowEQ);
+    lowEQ.connect(midEQ);
+    midEQ.connect(highEQ);
+    highEQ.connect(compressor);
+    compressor.connect(limiter);
+    limiter.connect(audioContext.destination);
+
+    buildMasteringControls();
   }
 
-  const rate=tracks[0].buffer.sampleRate;
-  const channels=2;
+  if (audioContext.state === "suspended") {
+    await audioContext.resume();
+  }
+}
 
-  const length=Math.max(...tracks.map(t=>
-    Math.ceil((t.offset||0)*rate)+t.buffer.length
-  ));
+function setAudioStatus(message) {
+  const status = $("audioStatus");
+  if (status) status.textContent = message;
+}
 
-  const offline=new OfflineAudioContext(channels,length,rate);
+function trackHasSolo() {
+  return tracks.some(track => track.solo);
+}
 
-  const sum=offline.createGain();
-  sum.connect(offline.destination);
+function trackAudible(track) {
+  return !track.mute &&
+    (!trackHasSolo() || track.solo);
+}
 
-  tracks.forEach(t=>{
-    if(!trackAudible(t))return;
+function updateTrackAudio(track) {
+  if (!track.gainNode || !audioContext) return;
 
-    const src=offline.createBufferSource();
-    const g=offline.createGain();
-    const p=offline.createStereoPanner();
+  track.gainNode.gain.setTargetAtTime(
+    trackAudible(track) ? track.volume : 0,
+    audioContext.currentTime,
+    0.015
+  );
 
-    src.buffer=t.buffer;
-    g.gain.value=t.gain;
-    p.pan.value=t.pan;
-
-    src.connect(g);
-    g.connect(p);
-    p.connect(sum);
-
-    src.start(t.offset||0);
-  });
-
-  $('exportStatus').textContent='Rendering WAV…';
-
-  offline.startRendering().then(buf=>{
-    download(
-      encodeWav(buf),
-      ($('projectName').value||'FOSKY-Mix').replace(/[^\w-]+/g,'_')+'.wav'
+  if (track.panNode) {
+    track.panNode.pan.setTargetAtTime(
+      track.pan,
+      audioContext.currentTime,
+      0.015
     );
-    $('exportStatus').textContent='WAV mixdown rendered (16-bit PCM).';
-  }).catch(e=>{
-    $('exportStatus').textContent='Render failed: '+e.message;
-  });
-};
+  }
+}
 
-$('exportMix').onclick=()=>$('renderWav').click();
-$('offlineStatus').textContent=navigator.onLine?'● LOCAL ENGINE':'● OFFLINE MODE';
-window.addEventListener('online',()=>$('offlineStatus').textContent='● LOCAL ENGINE');window.addEventListener('offline',()=>$('offlineStatus').textContent='● OFFLINE MODE');
-if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+function createTrackNodes(track) {
+  if (track.gainNode) return;
+
+  track.gainNode = audioContext.createGain();
+  track.panNode = audioContext.createStereoPanner();
+
+  track.gainNode.connect(track.panNode);
+  track.panNode.connect(masterGain);
+
+  updateTrackAudio(track);
+}
+
+/* ==========================================
+   IMPORT AUDIO
+========================================== */
+
+$("importAudioBtn").addEventListener("click", () => {
+  $("audioInput").click();
+});
+
+$("audioInput").addEventListener("change", async event => {
+  const files = [...event.target.files];
+
+  if (!files.length) return;
+
+  await initAudio();
+
+  setAudioStatus("Importing audio...");
+
+  for (const file of files) {
+    try {
+      const arrayBuffer = await file.arrayBuffer();
+
+      const decoded = await audioContext.decodeAudioData(
+        arrayBuffer.slice(0)
+      );
+
+      const track = {
+        id: crypto.randomUUID(),
+        name: file.name.replace(/\.[^/.]+$/, ""),
+        buffer: decoded,
+        volume: 1,
+        pan: 0,
+        mute: false,
+        solo: false,
+        clips: [],
+        gainNode: null,
+        panNode: null
+      };
+
+      track.clips.push({
+        id: crypto.randomUUID(),
+        buffer: decoded,
+        offset: 0,
+        gain: 1,
+        name: track.name
+      });
+
+      tracks.push(track);
+
+      createTrackNodes(track);
+    } catch (error) {
+      console.error("Audio import failed:", error);
+      alert("Could not import " + file.name);
+    }
+  }
+
+  event.target.value = "";
+
+  drawTracks();
+  drawMixer();
+
+  setAudioStatus("Audio imported successfully");
+});
+
+/* ==========================================
+   WAVEFORM DRAWING
+========================================== */
+
+function drawWaveform(canvas, buffer) {
+  if (!canvas || !buffer) return;
+
+  const width = Math.max(1, canvas.clientWidth);
+  const height = Math.max(1, canvas.clientHeight);
+
+  const dpr = window.devicePixelRatio || 1;
+
+  canvas.width = width * dpr;
+  canvas.height = height * dpr;
+
+  const ctx = canvas.getContext("2d");
+
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, width, height);
+
+  const data = buffer.getChannelData(0);
+  const samplesPerPixel = Math.max(
+    1,
+    Math.floor(data.length / width)
+  );
+
+  const center = height / 2;
+
+  ctx.strokeStyle = "#f0cb76";
+  ctx.lineWidth = 1;
+
+  ctx.beginPath();
+
+  for (let x = 0; x < width; x++) {
+    const start = x * samplesPerPixel;
+    let min = 1;
+    let max = -1;
+
+    for (
+      let i = start;
+      i < Math.min(start + samplesPerPixel, data.length);
+      i++
+    ) {
+      min = Math.min(min, data[i]);
+      max = Math.max(max, data[i]);
+    }
+
+    const top = center - max * center * 0.9;
+    const bottom = center - min * center * 0.9;
+
+    ctx.moveTo(x, top);
+    ctx.lineTo(x, bottom);
+  }
+
+  ctx.stroke();
+}
+
+/* ==========================================
+   ARRANGEMENT RENDERING
+========================================== */
+
+function drawTracks() {
+  const labels = $("trackLabels");
+  const timeline = $("timelineTracks");
+  const content = $("timelineContent");
+
+  labels.innerHTML = "";
+  timeline.innerHTML = "";
+
+  if (!tracks.length) {
+    labels.innerHTML =
+      '<div class="empty-tracks">Import audio to begin.</div>';
+
+    timeline.innerHTML = `
+      <div class="empty-timeline">
+        <div class="empty-icon">♫</div>
+        <h3>Your arrangement starts here</h3>
+        <p>Import your beat or vocal recordings to create separate tracks.</p>
+      </div>
+    `;
+
+    updateTimelineWidth();
+    return;
+  }
+
+  tracks.forEach((track, index) => {
+    const label = document.createElement("div");
+    label.className = "track-label";
+
+    label.innerHTML = `
+      <strong>${escapeHTML(track.name)}</strong>
+      <small>Track ${index + 1}</small>
+
+      <div class="track-controls">
+        <button data-action="solo"
+          data-id="${track.id}"
+          style="${track.solo ? "color:#f4d58a" : ""}">S</button>
+
+        <button data-action="mute"
+          data-id="${track.id}"
+          style="${track.mute ? "color:#ff7777" : ""}">M</button>
+      </div>
+    `;
+
+    labels.appendChild(label);
+
+    const row = document.createElement("div");
+    row.className = "timeline-track-row";
+    row.dataset.trackId = track.id;
+
+    row.addEventListener("click", event => {
+      if (event.target.closest(".audio-clip")) return;
+
+      const rect = row.getBoundingClientRect();
+      const x = event.clientX - rect.left;
+
+      playheadPosition = Math.max(0, x / zoom);
+      updatePlayhead();
+    });
+
+    track.clips.forEach(clip => {
+      const clipElement = document.createElement("div");
+
+      clipElement.className =
+        "audio-clip" +
+        (selectedClip === clip.id ? " selected" : "");
+
+      clipElement.style.left = clip.offset * zoom + "px";
+      clipElement.style.width = Math.max(
+        30,
+        clip.buffer.duration * zoom
+      ) + "px";
+
+      clipElement.innerHTML = `
+        <span class="audio-clip-name">
+          ${escapeHTML(clip.name)}
+        </span>
+        <canvas></canvas>
+      `;
+
+      clipElement.addEventListener("click", event => {
+        event.stopPropagation();
+        selectClip(track, clip);
+      });
+
+      row.appendChild(clipElement);
+
+      requestAnimationFrame(() => {
+        drawWaveform(
+          clipElement.querySelector("canvas"),
+          clip.buffer
+        );
+      });
+    });
+
+    timeline.appendChild(row);
+  });
+
+  labels.querySelectorAll("button").forEach(button => {
+    button.addEventListener("click", () => {
+      const track = tracks.find(
+        item => item.id === button.dataset.id
+      );
+
+      if (!track) return;
+
+      if (button.dataset.action === "solo") {
+        track.solo = !track.solo;
+      } else {
+        track.mute = !track.mute;
+      }
+
+      tracks.forEach(updateTrackAudio);
+
+      drawTracks();
+      drawMixer();
+    });
+  });
+
+  updateTimelineWidth();
+  updatePlayhead();
+}
+
+function escapeHTML(value) {
+  return String(value).replace(/[&<>"']/g, character => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#039;"
+  })[character]);
+}
+
+function updateTimelineWidth() {
+  const longest = Math.max(
+    90,
+    ...tracks.flatMap(track =>
+      track.clips.map(clip =>
+        clip.offset + clip.buffer.duration
+      )
+    )
+  );
+
+  $("timelineContent").style.width =
+    Math.max(900, (longest + 20) * zoom) + "px";
+}
+
+function updatePlayhead() {
+  const playhead = $("playhead");
+
+  if (!playhead) return;
+
+  playhead.style.left =
+    155 + playheadPosition * zoom + "px";
+
+  const minutes = Math.floor(playheadPosition / 60);
+  const seconds = Math.floor(playheadPosition % 60);
+  const milliseconds = Math.floor(
+    (playheadPosition % 1) * 1000
+  );
+
+  $("transportTime").textContent =
+    String(minutes).padStart(2, "0") + ":" +
+    String(seconds).padStart(2, "0") + "." +
+    String(milliseconds).padStart(3, "0");
+}
+
+/* ==========================================
+   CLIP INSPECTOR
+========================================== */
+
+function selectClip(track, clip) {
+  selectedClip = clip.id;
+
+  $("selectedClipName").textContent = clip.name;
+  $("clipGain").value = clip.gain * 100;
+  $("clipGainValue").textContent =
+    Math.round(clip.gain * 100) + "%";
+
+  $("clipPosition").value = clip.offset.toFixed(2);
+
+  const waveform = $("editingWaveform");
+  waveform.innerHTML = "";
+
+  const canvas = document.createElement("canvas");
+  canvas.style.width = "100%";
+  canvas.style.height = "200px";
+
+  waveform.appendChild(canvas);
+
+  requestAnimationFrame(() => {
+    drawWaveform(canvas, clip.buffer);
+  });
+
+  drawTracks();
+}
+
+function findSelectedClip() {
+  for (const track of tracks) {
+    const clip = track.clips.find(
+      item => item.id === selectedClip
+    );
+
+    if (clip) return { track, clip };
+  }
+
+  return null;
+}
+
+$("clipGain").addEventListener("input", event => {
+  const selected = findSelectedClip();
+
+  if (!selected) return;
+
+  selected.clip.gain =
+    Number(event.target.value) / 100;
+
+  $("clipGainValue").textContent =
+    event.target.value + "%";
+});
+
+$("clipPosition").addEventListener("change", event => {
+  const selected = findSelectedClip();
+
+  if (!selected) return;
+
+  selected.clip.offset = Math.max(
+    0,
+    Number(event.target.value) || 0
+  );
+
+  drawTracks();
+});
+
+$("deleteClipBtn").addEventListener("click", () => {
+  const selected = findSelectedClip();
+
+  if (!selected) return;
+
+  selected.track.clips =
+    selected.track.clips.filter(
+      clip => clip.id !== selectedClip
+    );
+
+  selectedClip = null;
+
+  $("selectedClipName").textContent = "No clip selected";
+
+  drawTracks();
+  updateTimelineWidth();
+});
+
+/* ==========================================
+   SPLIT CLIP AT PLAYHEAD
+========================================== */
+
+function sliceBuffer(buffer, start, end) {
+  const sampleRate = buffer.sampleRate;
+
+  const startSample = Math.floor(start * sampleRate);
+  const endSample = Math.floor(end * sampleRate);
+
+  const length = Math.max(0, endSample - startSample);
+
+  const output = audioContext.createBuffer(
+    buffer.numberOfChannels,
+    length,
+    sampleRate
+  );
+
+  for (
+    let channel = 0;
+    channel < buffer.numberOfChannels;
+    channel++
+  ) {
+    output.copyToChannel(
+      buffer.getChannelData(channel).slice(
+        startSample,
+        endSample
+      ),
+      channel
+    );
+  }
+
+  return output;
+}
+
+function splitSelectedClip() {
+  const selected = findSelectedClip();
+
+  if (!selected) {
+    alert("Select a clip first.");
+    return;
+  }
+
+  const { track, clip } = selected;
+
+  const localTime = playheadPosition - clip.offset;
+
+  if (
+    localTime <= 0.01 ||
+    localTime >= clip.buffer.duration - 0.01
+  ) {
+    alert("Move the playhead inside the selected clip.");
+    return;
+  }
+
+  const first = sliceBuffer(
+    clip.buffer,
+    0,
+    localTime
+  );
+
+  const second = sliceBuffer(
+    clip.buffer,
+    localTime,
+    clip.buffer.duration
+  );
+
+  const firstClip = {
+    id: crypto.randomUUID(),
+    name: clip.name,
+    buffer: first,
+    offset: clip.offset,
+    gain: clip.gain
+  };
+
+  const secondClip = {
+    id: crypto.randomUUID(),
+    name: clip.name,
+    buffer: second,
+    offset: clip.offset + localTime,
+    gain: clip.gain
+  };
+
+  const index = track.clips.findIndex(
+    item => item.id === clip.id
+  );
+
+  track.clips.splice(index, 1, firstClip, secondClip);
+
+  selectedClip = firstClip.id;
+
+  selectClip(track, firstClip);
+  drawTracks();
+}
+
+$("splitClipBtn").addEventListener(
+  "click",
+  splitSelectedClip
+);
+
+/* ==========================================
+   PLAYBACK
+========================================== */
+
+function stopPlayback() {
+  if (!audioContext) return;
+
+  activeSources.forEach(source => {
+    try {
+      source.stop();
+    } catch (error) {}
+  });
+
+  activeSources = [];
+
+  isPlaying = false;
+
+  clearInterval(playTimer);
+
+  setAudioStatus("Playback stopped");
+}
+
+async function playMix() {
+  await initAudio();
+
+  if (isPlaying) return;
+
+  const startAt = playheadPosition;
+  const now = audioContext.currentTime;
+
+  activeSources = [];
+
+  tracks.forEach(track => {
+    createTrackNodes(track);
+    updateTrackAudio(track);
+
+    track.clips.forEach(clip => {
+      const clipStart = clip.offset;
+      const clipEnd = clip.offset + clip.buffer.duration;
+
+      if (clipEnd <= startAt) return;
+
+      const source = audioContext.createBufferSource();
+      const clipGain = audioContext.createGain();
+
+      source.buffer = clip.buffer;
+      clipGain.gain.value = clip.gain;
+
+      source.connect(clipGain);
+      clipGain.connect(track.gainNode);
+
+      const skip = Math.max(0, startAt - clipStart);
+      const startDelay = Math.max(0, clipStart - startAt);
+
+      source.start(
+        now + startDelay,
+        skip
+      );
+
+      activeSources.push(source);
+    });
+  });
+
+  if (!activeSources.length) {
+    setAudioStatus("No audio to play");
+    return;
+  }
+
+  isPlaying = true;
+  playStartedAt = now;
+  playheadPosition = startAt;
+
+  setAudioStatus("Playing");
+
+  playTimer = setInterval(() => {
+    if (!isPlaying) return;
+
+    playheadPosition =
+      startAt + audioContext.currentTime - playStartedAt;
+
+    updatePlayhead();
+
+    const end = Math.max(
+      0,
+      ...tracks.flatMap(track =>
+        track.clips.map(clip =>
+          clip.offset + clip.buffer.duration
+        )
+      )
+    );
+
+    if (playheadPosition >= end) {
+      stopPlayback();
+      playheadPosition = 0;
+      updatePlayhead();
+      setAudioStatus("Playback complete");
+    }
+  }, 30);
+}
+
+$("playBtn").addEventListener("click", playMix);
+
+$("stopBtn").addEventListener("click", () => {
+  stopPlayback();
+  playheadPosition = 0;
+  updatePlayhead();
+});
+
+/* ==========================================
+   MIXER
+========================================== */
+
+function drawMixer() {
+  const container = $("mixerContainer");
+
+  if (!tracks.length) {
+    container.innerHTML =
+      '<div class="mixer-empty">Your imported audio tracks will appear here.</div>';
+    return;
+  }
+
+  container.innerHTML = "";
+
+  tracks.forEach(track => {
+    const channel = document.createElement("div");
+    channel.className = "mixer-channel";
+
+    channel.innerHTML = `
+      <h3>${escapeHTML(track.name)}</h3>
+
+      <div class="mixer-meter">
+        <div class="mixer-meter-fill"></div>
+      </div>
+
+      <strong class="volume-value">
+        ${Math.round(track.volume * 100)}%
+      </strong>
+
+      <input class="volume-control"
+        type="range" min="0" max="150"
+        value="${track.volume * 100}">
+
+      <label>Pan</label>
+
+      <input class="pan-control"
+        type="range" min="-100" max="100"
+        value="${track.pan * 100}">
+
+      <div class="mixer-controls">
+        <button class="solo-control">Solo</button>
+        <button class="mute-control">Mute</button>
+      </div>
+    `;
+
+    const volume = channel.querySelector(".volume-control");
+    const pan = channel.querySelector(".pan-control");
+
+    volume.addEventListener("input", () => {
+      track.volume = Number(volume.value) / 100;
+
+      channel.querySelector(".volume-value").textContent =
+        volume.value + "%";
+
+      updateTrackAudio(track);
+    });
+
+    pan.addEventListener("input", () => {
+      track.pan = Number(pan.value) / 100;
+      updateTrackAudio(track);
+    });
+
+    channel.querySelector(".solo-control").addEventListener(
+      "click",
+      () => {
+        track.solo = !track.solo;
+        tracks.forEach(updateTrackAudio);
+        drawTracks();
+        drawMixer();
+      }
+    );
+
+    channel.querySelector(".mute-control").addEventListener(
+      "click",
+      () => {
+        track.mute = !track.mute;
+        tracks.forEach(updateTrackAudio);
+        drawTracks();
+        drawMixer();
+      }
+    );
+
+    container.appendChild(channel);
+  });
+}
+
+/* ==========================================
+   MASTERING CONTROLS
+========================================== */
+
+function bindRange(id, callback, outputId, suffix = "") {
+  const input = $(id);
+  const output = $(outputId);
+
+  if (!input) return;
+
+  input.addEventListener("input", () => {
+    const value = Number(input.value);
+
+    callback(value);
+
+    if (output) {
+      output.textContent = value + suffix;
+    }
+  });
+}
+
+function buildMasteringControls() {
+  bindRange(
+    "masterVolume",
+    value => {
+      masterGain.gain.setTargetAtTime(
+        value / 100,
+        audioContext.currentTime,
+        0.02
+      );
+    },
+    "masterVolumeValue",
+    "%"
+  );
+
+  bindRange(
+    "masterLow",
+    value => lowEQ.gain.setTargetAtTime(
+      value,
+      audioContext.currentTime,
+      0.02
+    ),
+    "masterLowValue",
+    " dB"
+  );
+
+  bindRange(
+    "masterMid",
+    value => midEQ.gain.setTargetAtTime(
+      value,
+      audioContext.currentTime,
+      0.02
+    ),
+    "masterMidValue",
+    " dB"
+  );
+
+  bindRange(
+    "masterHigh",
+    value => highEQ.gain.setTargetAtTime(
+      value,
+      audioContext.currentTime,
+      0.02
+    ),
+    "masterHighValue",
+    " dB"
+  );
+
+  bindRange(
+    "compressorAmount",
+    value => {
+      compressor.threshold.value = -10 - value * 0.6;
+      compressor.ratio.value = 1 + value / 12;
+    },
+    "compressorValue",
+    "%"
+  );
+
+  bindRange(
+    "limiterAmount",
+    value => {
+      limiter.threshold.value = -1 - value * 0.35;
+    },
+    "limiterValue",
+    "%"
+  );
+
+  bindRange(
+    "stereoWidth",
+    () => {},
+    "stereoWidthValue",
+    "%"
+  );
+}
+
+/* ==========================================
+   NAVIGATION
+========================================== */
+
+document.querySelectorAll(".nav-tab").forEach(tab => {
+  tab.addEventListener("click", () => {
+    document.querySelectorAll(".nav-tab").forEach(item =>
+      item.classList.remove("active")
+    );
+
+    document.querySelectorAll(".workspace-page").forEach(page =>
+      page.classList.remove("active")
+    );
+
+    tab.classList.add("active");
+
+    $(tab.dataset.page).classList.add("active");
+  });
+});
+
+/* ==========================================
+   TIMELINE TOOLS
+========================================== */
+
+$("zoomInBtn").addEventListener("click", () => {
+  zoom = Math.min(zoom * 1.25, 80);
+  updateZoom();
+});
+
+$("zoomOutBtn").addEventListener("click", () => {
+  zoom = Math.max(zoom / 1.25, 2);
+  updateZoom();
+});
+
+$("fitTimelineBtn").addEventListener("click", () => {
+  const longest = Math.max(
+    60,
+    ...tracks.flatMap(track =>
+      track.clips.map(clip =>
+        clip.offset + clip.buffer.duration
+      )
+    )
+  );
+
+  const available = $("timelineScroll").clientWidth;
+
+  zoom = Math.max(2, Math.min(80, available / longest));
+
+  updateZoom();
+});
+
+function updateZoom() {
+  $("zoomValue").textContent =
+    Math.round(zoom / 10 * 100) + "%";
+
+  drawTracks();
+}
+
+let currentTool = "select";
+
+["selectTool", "splitTool", "trimTool"].forEach(id => {
+  $(id).addEventListener("click", () => {
+    currentTool = id.replace("Tool", "");
+
+    document.querySelectorAll(".tool-button").forEach(button =>
+      button.classList.remove("active")
+    );
+
+    $(id).classList.add("active");
+  });
+});
+
+$("timelineTracks").addEventListener("dblclick", () => {
+  if (currentTool === "split") {
+    splitSelectedClip();
+  }
+});
+
+/* ==========================================
+   MICROPHONE RECORDING
+========================================== */
+
+$("recordBtn").addEventListener("click", async () => {
+  if (recording) {
+    mediaRecorder.stop();
+    recording = false;
+    $("recordBtn").textContent = "●";
+    setAudioStatus("Processing recording...");
+    return;
+  }
+
+  try {
+    await initAudio();
+
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: true
+    });
+
+    recordedChunks = [];
+
+    mediaRecorder = new MediaRecorder(stream);
+
+    mediaRecorder.ondataavailable = event => {
+      if (event.data.size > 0) {
+        recordedChunks.push(event.data);
+      }
+    };
+
+    mediaRecorder.onstop = async () => {
+      const blob = new Blob(recordedChunks, {
+        type: mediaRecorder.mimeType
+      });
+
+      const arrayBuffer = await blob.arrayBuffer();
+
+      const decoded = await audioContext.decodeAudioData(
+        arrayBuffer
+      );
+
+      const track = {
+        id: crypto.randomUUID(),
+        name: "Recorded Vocal",
+        buffer: decoded,
+        volume: 1,
+        pan: 0,
+        mute: false,
+        solo: false,
+        clips: [{
+          id: crypto.randomUUID(),
+          name: "Recorded Vocal",
+          buffer: decoded,
+          offset: playheadPosition,
+          gain: 1
+        }]
+      };
+
+      tracks.push(track);
+
+      stream.getTracks().forEach(item => item.stop());
+
+      drawTracks();
+      drawMixer();
+
+      setAudioStatus("Recording added to arrangement");
+    };
+
+    mediaRecorder.start();
+    recording = true;
+
+    $("recordBtn").textContent = "■";
+
+    setAudioStatus("Recording microphone");
+
+  } catch (error) {
+    console.error(error);
+    alert("Microphone access failed. Check your browser permissions.");
+    recording = false;
+  }
+});
+
+/*
+==========================================
+   PROJECT BUTTONS
+========================================== */
+
+$("newProjectBtn").addEventListener("click", () => {
+  if (!confirm("Start a new project? Unsaved arrangement changes will be lost.")) {
+    return;
+  }
+
+  stopPlayback();
+
+  tracks = [];
+  selectedClip = null;
+  playheadPosition = 0;
+
+  $("selectedClipName").textContent = "No clip selected";
+  $("projectName").textContent = "Untitled Project";
+
+  drawTracks();
+  drawMixer();
+  updatePlayhead();
+});
+
+$("saveProjectBtn").addEventListener("click", () => {
+  alert(
+    "Project-file saving is not implemented yet. " +
+    "Your audio files remain in their original locations."
+  );
+});
+
+$("exportBtn").addEventListener("click", () => {
+  alert(
+    "Final WAV mixdown will be added after the arrangement and editing engine are tested."
+  );
+});
+
+/* ==========================================
+   EDITING PLACEHOLDERS
+========================================== */
+
+[
+  "cutSelectionBtn",
+  "copySelectionBtn",
+  "deleteSelectionBtn",
+  "silenceSelectionBtn"
+].forEach(id => {
+  $(id).addEventListener("click", () => {
+    alert(
+      "Precise waveform selection editing is the next development stage."
+    );
+  });
+});
+
+/* ==========================================
+   INITIAL STATE
+========================================== */
+
+drawTracks();
+drawMixer();
+updatePlayhead();
+
+setAudioStatus("Audio Engine Ready");
+
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js")
+      .catch(error => console.log("Service worker:", error));
+  });
+}
