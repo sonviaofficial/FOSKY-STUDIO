@@ -1,79 +1,304 @@
-<!doctype html>
+
+<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#090909">
-  <meta name="description" content="FOSKY STUDIO — private offline mixing and mastering workspace.">
-  <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#080808">
+  <meta name="description" content="FOSKY STUDIO - Personal Music Production Workspace">
   <title>FOSKY STUDIO</title>
+
+  <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="styles.css">
 </head>
+
 <body>
-  <header class="topbar">
-    <a class="brand" href="#"><span class="brand-mark">F</span><span>FOSKY <b>STUDIO</b><small>PERSONAL AUDIO WORKSPACE</small></span></a>
-    <div class="top-actions"><span id="offlineStatus" class="status">● LOCAL ENGINE</span><button id="saveProject" class="outline">Save project</button><button id="exportMix" class="gold">Export mix</button></div>
-  </header>
 
-  <main class="shell">
-    <section class="hero">
-      <div><p class="eyebrow">YOUR SOUND. YOUR STANDARD.</p><h1>Make it sound <em>finished.</em></h1><p class="muted">A private mixing and mastering workspace. Your audio stays on this device.</p></div>
-      <div class="project-meta"><label>PROJECT NAME<input id="projectName" value="Untitled FOSKY Project"></label><label>SESSION<input value="Offline session" readonly></label></div>
-    </section>
+  <div class="app-shell">
 
-    <nav class="tabs" aria-label="Workspace">
-      <button class="tab active" data-panel="mix">01 &nbsp; MIXING</button>
-      <button class="tab" data-panel="master">02 &nbsp; MASTERING</button>
-      <button class="tab" data-panel="export">03 &nbsp; EXPORT</button>
+    <!-- TOP BAR -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">F</div>
+        <div>
+          <h1>FOSKY <span>STUDIO</span></h1>
+          <small>PERSONAL AUDIO WORKSTATION</small>
+        </div>
+      </div>
+
+      <div class="project-info">
+        <span class="status-dot"></span>
+        <span id="projectName">Untitled Project</span>
+      </div>
+
+      <div class="top-actions">
+        <button id="newProjectBtn">New</button>
+        <button id="saveProjectBtn">Save</button>
+        <button id="exportBtn" class="gold-button">Export</button>
+      </div>
+    </header>
+
+    <!-- MAIN NAVIGATION -->
+    <nav class="workspace-nav">
+      <button class="nav-tab active" data-page="arrangement">Arrangement</button>
+      <button class="nav-tab" data-page="editing">Audio Editing</button>
+      <button class="nav-tab" data-page="mixer">Mixer</button>
+      <button class="nav-tab" data-page="mastering">Mastering</button>
     </nav>
 
-    <section id="mix" class="panel active">
-      <div class="section-head"><div><p class="eyebrow">MULTITRACK WORKSPACE</p><h2>Mixing console</h2></div><label class="file-button">＋ Import audio tracks<input id="audioFiles" type="file" accept="audio/*" multiple></label></div>
-      <div class="transport">
-        <button id="playAll" class="gold">▶ Play mix</button><button id="stopAll" class="outline">■ Stop</button><span id="transportTime">00:00</span><span class="muted small">Import a beat, vocal takes, stems or recorded audio.</span>
-      </div>
-      <div id="trackList" class="track-list"><div class="empty"><div class="empty-icon">♫</div><b>Your session is empty</b><p>Import audio files to create your first multitrack session.</p></div></div>
-      <div class="record-card">
-        <div><p class="eyebrow">VOCAL CAPTURE</p><h3>Record directly into your session</h3><p class="muted small">Microphone access requires a secure context (HTTPS or localhost). Headphones are recommended to prevent bleed.</p></div>
-        <div class="record-actions"><select id="inputDevice"><option value="">Default microphone</option></select><button id="recordBtn" class="outline">● Start recording</button><span id="recordStatus" class="small muted">Ready</span></div>
-      </div>
-    </section>
+    <!-- ARRANGEMENT WORKSPACE -->
+    <main>
 
-    <section id="master" class="panel">
-      <div class="section-head"><div><p class="eyebrow">STEREO BUS PROCESSING</p><h2>Mastering chain</h2></div><span class="pill">LIVE PREVIEW</span></div>
-      <p class="muted">These controls process the combined mix in real time. Start gently; compare with bypass and keep headroom.</p>
-      <div class="master-grid">
-        <article class="module"><div class="module-head"><h3>Master EQ</h3><label class="switch"><input id="eqEnabled" type="checkbox" checked><span></span></label></div>
-          <label>Low shelf <output id="lowVal">0 dB</output><input id="lowGain" type="range" min="-12" max="12" step=".5" value="0"></label>
-          <label>Presence <output id="midVal">0 dB</output><input id="midGain" type="range" min="-12" max="12" step=".5" value="0"></label>
-          <label>High shelf <output id="highVal">0 dB</output><input id="highGain" type="range" min="-12" max="12" step=".5" value="0"></label>
-        </article>
-        <article class="module"><div class="module-head"><h3>Compressor</h3><label class="switch"><input id="compEnabled" type="checkbox"><span></span></label></div>
-          <label>Threshold <output id="thresholdVal">-18 dB</output><input id="threshold" type="range" min="-36" max="0" value="-18"></label>
-          <label>Ratio <output id="ratioVal">2:1</output><input id="ratio" type="range" min="1" max="10" step=".5" value="2"></label>
-          <label>Attack <output id="attackVal">15 ms</output><input id="attack" type="range" min="1" max="100" value="15"></label>
-          <label>Release <output id="releaseVal">180 ms</output><input id="release" type="range" min="50" max="500" value="180"></label>
-        </article>
-        <article class="module"><div class="module-head"><h3>Stereo width</h3><label class="switch"><input id="widthEnabled" type="checkbox"><span></span></label></div>
-          <label>Width <output id="widthVal">100%</output><input id="width" type="range" min="0" max="150" value="100"></label>
-          <p class="hint">Width control is a simple stereo balance preview. Check mono compatibility before export.</p>
-        </article>
-        <article class="module"><div class="module-head"><h3>Output limiter</h3><label class="switch"><input id="limiterEnabled" type="checkbox" checked><span></span></label></div>
-          <label>Output ceiling <output id="ceilingVal">-1.0 dB</output><input id="ceiling" type="range" min="-6" max="0" step=".1" value="-1"></label>
-          <p class="hint">A safety limiter is not a substitute for careful gain staging or true-peak measurement.</p>
-        </article>
-      </div>
-      <div class="meter-row"><div><span class="eyebrow">OUTPUT PEAK</span><strong id="peakReadout">— dBFS</strong></div><div class="meter"><span id="peakBar"></span></div><button id="masterBypass" class="outline">Bypass master chain</button></div>
-    </section>
+      <section class="workspace-page active" id="arrangement">
 
-    <section id="export" class="panel">
-      <div class="section-head"><div><p class="eyebrow">DELIVERY</p><h2>Export your mix</h2></div></div>
-      <div class="export-card"><h3>Mixdown</h3><p class="muted">Export a stereo WAV mixdown from the current session. MP3 encoding and advanced mastering render will be added in a later engine phase.</p><label>WAV bit depth<select id="bitDepth"><option value="16">16-bit PCM</option><option value="24" selected>24-bit PCM (planned)</option><option value="32">32-bit float (planned)</option></select></label><button id="renderWav" class="gold">Render WAV mixdown</button><p id="exportStatus" class="small muted">No export rendered yet.</p></div>
-    </section>
+        <div class="section-heading">
+          <div>
+            <h2>Arrangement</h2>
+            <p>Arrange your beat, vocals and recordings on one timeline.</p>
+          </div>
 
-    <footer><span>FOSKY STUDIO</span><span>PRIVATE • LOCAL-FIRST • OFFLINE READY</span></footer>
-  </main>
+          <div class="heading-actions">
+            <button id="importAudioBtn">＋ Import Audio</button>
+            <input type="file" id="audioInput" accept="audio/*" multiple hidden>
+          </div>
+        </div>
+
+        <!-- TRANSPORT -->
+        <div class="transport">
+          <div class="transport-buttons">
+            <button id="stopBtn">■</button>
+            <button id="playBtn" class="play-button">▶</button>
+            <button id="recordBtn">●</button>
+          </div>
+
+          <div class="time-display" id="transportTime">00:00.000</div>
+
+          <div class="transport-settings">
+            <label>BPM <input id="bpmInput" type="number" value="120"></label>
+            <label>KEY <select id="keyInput">
+              <option>C</option><option>C#</option>
+              <option>D</option><option>D#</option>
+              <option>E</option><option>F</option>
+              <option>F#</option><option>G</option>
+              <option>G#</option><option>A</option>
+              <option>A#</option><option>B</option>
+            </select></label>
+          </div>
+        </div>
+
+        <!-- TIMELINE TOOLS -->
+        <div class="timeline-toolbar">
+          <div class="tool-group">
+            <button class="tool-button active" id="selectTool">↖ Select</button>
+            <button class="tool-button" id="splitTool">✂ Split</button>
+            <button class="tool-button" id="trimTool">⌜ Trim</button>
+          </div>
+
+          <div class="zoom-controls">
+            <button id="zoomOutBtn">−</button>
+            <span id="zoomValue">100%</span>
+            <button id="zoomInBtn">＋</button>
+            <button id="fitTimelineBtn">Fit</button>
+          </div>
+        </div>
+
+        <!-- ARRANGEMENT TIMELINE -->
+        <div class="timeline-container">
+
+          <div class="track-label-column">
+            <div class="track-label-header">TRACKS</div>
+
+            <div id="trackLabels">
+              <div class="empty-tracks">
+                Import audio to begin your project.
+              </div>
+            </div>
+          </div>
+
+          <div class="timeline-scroll" id="timelineScroll">
+
+            <div class="timeline-content" id="timelineContent">
+
+              <div class="timeline-ruler" id="timelineRuler">
+                <div class="ruler-mark">00:00</div>
+                <div class="ruler-mark">00:10</div>
+                <div class="ruler-mark">00:20</div>
+                <div class="ruler-mark">00:30</div>
+                <div class="ruler-mark">00:40</div>
+                <div class="ruler-mark">00:50</div>
+                <div class="ruler-mark">01:00</div>
+              </div>
+
+              <div class="timeline-tracks" id="timelineTracks">
+                <div class="empty-timeline">
+                  <div class="empty-icon">♫</div>
+                  <h3>Your arrangement starts here</h3>
+                  <p>Import your beat or vocal recordings to create separate tracks.</p>
+                </div>
+              </div>
+
+              <div class="playhead" id="playhead"></div>
+
+            </div>
+          </div>
+        </div>
+
+        <!-- SELECTED CLIP INSPECTOR -->
+        <div class="inspector">
+          <div class="inspector-heading">
+            <h3>Clip Inspector</h3>
+            <span id="selectedClipName">No clip selected</span>
+          </div>
+
+          <div class="inspector-controls">
+            <label>
+              Clip Gain
+              <input id="clipGain" type="range" min="0" max="200" value="100">
+              <span id="clipGainValue">100%</span>
+            </label>
+
+            <label>
+              Start Position
+              <input id="clipPosition" type="number" min="0" step="0.01" value="0">
+            </label>
+
+            <button id="splitClipBtn">Split at Playhead</button>
+            <button id="deleteClipBtn" class="danger-button">Delete Clip</button>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- AUDIO EDITING -->
+      <section class="workspace-page" id="editing">
+
+        <div class="section-heading">
+          <div>
+            <h2>Audio Editing</h2>
+            <p>Work on precise sections of your vocal and audio clips.</p>
+          </div>
+        </div>
+
+        <div class="editing-layout">
+
+          <div class="editing-preview">
+            <h3>Waveform Editor</h3>
+            <div id="editingWaveform" class="large-waveform">
+              <p>Select an audio clip from Arrangement to edit it here.</p>
+            </div>
+          </div>
+
+          <div class="editing-tools">
+            <h3>Editing Tools</h3>
+            <button id="cutSelectionBtn">Cut Selection</button>
+            <button id="copySelectionBtn">Copy Selection</button>
+            <button id="deleteSelectionBtn">Delete Selection</button>
+            <button id="silenceSelectionBtn">Silence Selection</button>
+
+            <div class="edit-note">
+              Select a section of a waveform to work on that specific part.
+            </div>
+          </div>
+
+        </div>
+
+      </section>
+
+      <!-- MIXER -->
+      <section class="workspace-page" id="mixer">
+
+        <div class="section-heading">
+          <div>
+            <h2>Studio Mixer</h2>
+            <p>Control each track independently while your project plays.</p>
+          </div>
+        </div>
+
+        <div class="mixer-container" id="mixerContainer">
+          <div class="mixer-empty">
+            Your imported audio tracks will appear here.
+          </div>
+        </div>
+
+      </section>
+
+      <!-- MASTERING -->
+      <section class="workspace-page" id="mastering">
+
+        <div class="section-heading">
+          <div>
+            <h2>Mastering Studio</h2>
+            <p>Control the final sound of your entire mix.</p>
+          </div>
+        </div>
+
+        <div class="mastering-layout">
+
+          <div class="master-panel">
+            <h3>Master Channel</h3>
+
+            <label>
+              Master Volume
+              <input type="range" id="masterVolume" min="0" max="150" value="100">
+              <span id="masterVolumeValue">100%</span>
+            </label>
+
+            <label>
+              Low Frequency
+              <input type="range" id="masterLow" min="-12" max="12" value="0">
+              <span id="masterLowValue">0 dB</span>
+            </label>
+
+            <label>
+              Mid Frequency
+              <input type="range" id="masterMid" min="-12" max="12" value="0">
+              <span id="masterMidValue">0 dB</span>
+            </label>
+
+            <label>
+              High Frequency
+              <input type="range" id="masterHigh" min="-12" max="12" value="0">
+              <span id="masterHighValue">0 dB</span>
+            </label>
+          </div>
+
+          <div class="master-panel">
+            <h3>Dynamics</h3>
+
+            <label>
+              Compressor
+              <input type="range" id="compressorAmount" min="0" max="100" value="0">
+              <span id="compressorValue">0%</span>
+            </label>
+
+            <label>
+              Limiter
+              <input type="range" id="limiterAmount" min="0" max="100" value="0">
+              <span id="limiterValue">0%</span>
+            </label>
+
+            <label>
+              Stereo Width
+              <input type="range" id="stereoWidth" min="0" max="200" value="100">
+              <span id="stereoWidthValue">100%</span>
+            </label>
+          </div>
+
+        </div>
+
+      </section>
+
+    </main>
+
+    <!-- BOTTOM STATUS -->
+    <footer class="bottom-bar">
+      <span>FOSKY STUDIO</span>
+      <span id="audioStatus">Audio Engine Ready</span>
+      <span>PERSONAL WORKSPACE</span>
+    </footer>
+
+  </div>
+
   <script src="app.js"></script>
 </body>
 </html>
