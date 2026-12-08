@@ -1065,6 +1065,7 @@ $("newProjectBtn").addEventListener("click", () => {
   tracks = [];
   selectedClip = null;
   playheadPosition = 0;
+  state.projectName = "Untitled Project";
 
   $("selectedClipName").textContent = "No clip selected";
   $("projectName").textContent = "Untitled Project";
@@ -1074,17 +1075,265 @@ $("newProjectBtn").addEventListener("click", () => {
   updatePlayhead();
 });
 
-$("saveProjectBtn").addEventListener("click", () => {
-  alert(
-    "Project-file saving is not implemented yet. " +
-    "Your audio files remain in their original locations."
+function bufferToBase64(buffer) {
+  const chunks = [];
+  for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+    const samples = buffer.getChannelData(channel);
+    const bytes = new Uint8Array(samples.length * 4);
+    new Float32Array(bytes.buffer).set(samples);
+    let binary = "";
+    const step = 0x8000;
+    for (let i = 0; i < bytes.length; i += step) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + step));
+    }
+    chunks.push(btoa(binary));
+  }
+  return {
+    sampleRate: buffer.sampleRate,
+    length: buffer.length,
+    numberOfChannels: buffer.numberOfChannels,
+    channels: chunks
+  };
+}
+
+function base64ToBuffer(data, context) {
+  const buffer = context.createBuffer(
+    data.numberOfChannels,
+    data.length,
+    data.sampleRate
   );
+  data.channels.forEach((encoded, channel) => {
+    const binary = atob(encoded);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    const samples = new Float32Array(bytes.buffer);
+    buffer.copyToChannel(samples, channel);
+  });
+  return buffer;
+}
+
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+function safeFilename(value) {
+  return (value || "fosky-project").replace(/[^a-z0-9_-]+/gi, "_");
+}
+
+$("saveProjectBtn").addEventListener("click", () => {
+  try {
+    const payload = {
+      format: "FOSKY-STUDIO-PROJECT",
+      version: 1,
+      savedAt: new Date().toISOString(),
+      projectName: state.projectName,
+      bpm: Number($("bpmInput").value) || 120,
+      key: $("keyInput").value,
+      mastering: Object.fromEntries([
+        "masterVolume", "masterLow", "masterMid", "masterHigh",
+        "compressorAmount", "limiterAmount", "stereoWidth"
+      ].map(id => [id, Number($(id).value)])),
+      tracks: tracks.map(track => ({
+        id: track.id,
+        name: track.name,
+        volume: track.volume,
+        pan: track.pan,
+        mute: track.mute,
+        solo: track.solo,
+        clips: track.clips.map(clip => ({
+          id: clip.id,
+          name: clip.name,
+          offset: clip.offset,
+          gain: clip.gain,
+          buffer: bufferToBase64(clip.buffer)
+        }))
+      }))
+    };
+    const blob = new Blob([JSON.stringify(payload)], { type: "application/json" });
+    downloadBlob(blob, safeFilename(state.projectName) + ".foskyproject");
+    setAudioStatus("Project saved to your device");
+  } catch (error) {
+    console.error("Project save failed:", error);
+    alert("Could not save this project. It may be too large for available memory.");
+    setAudioStatus("Project save failed");
+  }
 });
 
-$("exportBtn").addEventListener("click", () => {
-  alert(
-    "Final WAV mixdown will be added after the arrangement and editing engine are tested."
-  );
+$("loadProjectBtn").addEventListener("click", () => $("projectInput").click());
+
+$("projectInput").addEventListener("change", async event => {
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
+  try {
+    const payload = JSON.parse(await file.text());
+    if (payload.format !== "FOSKY-STUDIO-PROJECT" || !Array.isArray(payload.tracks)) {
+      throw new Error("This is not a supported FOSKY project file.");
+    }
+    await initAudio();
+    stopPlayback();
+    const restoredTracks = payload.tracks.map(saved => {
+      const track = {
+        id: saved.id || crypto.randomUUID(),
+        name: saved.name || "Audio Track",
+        volume: Number(saved.volume ?? 1),
+        pan: Number(saved.pan ?? 0),
+        mute: Boolean(saved.mute),
+        solo: Boolean(saved.solo),
+        clips: (saved.clips || []).map(clip => ({
+          id: clip.id || crypto.randomUUID(),
+          name: clip.name || saved.name || "Audio Clip",
+          offset: Math.max(0, Number(clip.offset) || 0),
+          gain: Number(clip.gain ?? 1),
+          buffer: base64ToBuffer(clip.buffer, audioContext)
+        })),
+        gainNode: null,
+        panNode: null
+      };
+      createTrackNodes(track);
+      return track;
+    });
+    tracks = restoredTracks;
+    selectedClip = null;
+    playheadPosition = 0;
+    state.projectName = payload.projectName || file.name.replace(/\.foskyproject$/i, "");
+    $("projectName").textContent = state.projectName;
+    $("bpmInput").value = payload.bpm || 120;
+    $("keyInput").value = payload.key || "C";
+    if (payload.mastering) {
+      Object.entries(payload.mastering).forEach(([id, value]) => {
+        if ($(id)) {
+          $(id).value = value;
+          $(id).dispatchEvent(new Event("input", { bubbles: true }));
+        }
+      });
+    }
+    tracks.forEach(updateTrackAudio);
+    $("selectedClipName").textContent = "No clip selected";
+    drawTracks();
+    drawMixer();
+    updatePlayhead();
+    setAudioStatus("Project opened successfully");
+  } catch (error) {
+    console.error("Project open failed:", error);
+    alert("Could not open this project: " + error.message);
+    setAudioStatus("Project open failed");
+  } finally {
+    event.target.value = "";
+  }
+});
+
+function writeWav(audioBuffer) {
+  const channels = audioBuffer.numberOfChannels;
+  const sampleRate = audioBuffer.sampleRate;
+  const frames = audioBuffer.length;
+  const bytesPerSample = 2;
+  const blockAlign = channels * bytesPerSample;
+  const dataSize = frames * blockAlign;
+  const arrayBuffer = new ArrayBuffer(44 + dataSize);
+  const view = new DataView(arrayBuffer);
+  const writeText = (offset, value) => {
+    for (let i = 0; i < value.length; i++) view.setUint8(offset + i, value.charCodeAt(i));
+  };
+  writeText(0, "RIFF");
+  view.setUint32(4, 36 + dataSize, true);
+  writeText(8, "WAVE");
+  writeText(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, channels, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * blockAlign, true);
+  view.setUint16(32, blockAlign, true);
+  view.setUint16(34, 16, true);
+  writeText(36, "data");
+  view.setUint32(40, dataSize, true);
+  const channelData = Array.from({ length: channels }, (_, i) => audioBuffer.getChannelData(i));
+  let offset = 44;
+  for (let frame = 0; frame < frames; frame++) {
+    for (let channel = 0; channel < channels; channel++) {
+      const sample = Math.max(-1, Math.min(1, channelData[channel][frame]));
+      view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
+      offset += 2;
+    }
+  }
+  return new Blob([arrayBuffer], { type: "audio/wav" });
+}
+
+$("exportBtn").addEventListener("click", async () => {
+  if (!tracks.some(track => track.clips.length)) {
+    alert("Import or record audio before exporting.");
+    return;
+  }
+  const button = $("exportBtn");
+  button.disabled = true;
+  button.textContent = "Rendering…";
+  setAudioStatus("Rendering mastered WAV mix…");
+  try {
+    stopPlayback();
+    const endTime = Math.max(...tracks.flatMap(track =>
+      track.clips.map(clip => clip.offset + clip.buffer.duration)
+    ));
+    const sampleRate = audioContext ? audioContext.sampleRate : 44100;
+    const length = Math.ceil((endTime + 0.15) * sampleRate);
+    const OfflineContext = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    if (!OfflineContext) throw new Error("Offline audio rendering is not supported in this browser.");
+    const offline = new OfflineContext(2, length, sampleRate);
+    const master = offline.createGain();
+    const low = offline.createBiquadFilter();
+    low.type = "lowshelf"; low.frequency.value = 250;
+    const mid = offline.createBiquadFilter();
+    mid.type = "peaking"; mid.frequency.value = 1000; mid.Q.value = 1;
+    const high = offline.createBiquadFilter();
+    high.type = "highshelf"; high.frequency.value = 8000;
+    const comp = offline.createDynamicsCompressor();
+    const limit = offline.createDynamicsCompressor();
+    const val = id => Number($(id).value);
+    master.gain.value = val("masterVolume") / 100;
+    low.gain.value = val("masterLow");
+    mid.gain.value = val("masterMid");
+    high.gain.value = val("masterHigh");
+    comp.threshold.value = -10 - val("compressorAmount") * 0.6;
+    comp.ratio.value = 1 + val("compressorAmount") / 12;
+    limit.threshold.value = -1 - val("limiterAmount") * 0.35;
+    limit.knee.value = 0; limit.ratio.value = 20;
+    limit.attack.value = 0.003; limit.release.value = 0.08;
+    master.connect(low); low.connect(mid); mid.connect(high);
+    high.connect(comp); comp.connect(limit); limit.connect(offline.destination);
+    const hasSolo = tracks.some(track => track.solo);
+    tracks.forEach(track => {
+      if (track.mute || (hasSolo && !track.solo)) return;
+      const gain = offline.createGain();
+      const pan = offline.createStereoPanner();
+      gain.gain.value = track.volume;
+      pan.pan.value = track.pan;
+      gain.connect(pan); pan.connect(master);
+      track.clips.forEach(clip => {
+        const source = offline.createBufferSource();
+        const clipGain = offline.createGain();
+        source.buffer = clip.buffer;
+        clipGain.gain.value = clip.gain;
+        source.connect(clipGain); clipGain.connect(gain);
+        source.start(Math.max(0, clip.offset));
+      });
+    });
+    const rendered = await offline.startRendering();
+    downloadBlob(writeWav(rendered), safeFilename(state.projectName) + "-mix.wav");
+    setAudioStatus("WAV export complete");
+  } catch (error) {
+    console.error("WAV export failed:", error);
+    alert("WAV export failed: " + error.message);
+    setAudioStatus("WAV export failed");
+  } finally {
+    button.disabled = false;
+    button.textContent = "Export";
+  }
 });
 
 /* ==========================================
