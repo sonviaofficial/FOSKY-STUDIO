@@ -798,3 +798,31 @@ input[type="range"] {
   }
   }
     
+
+/* NEW FOSKY STUDIO FEATURE SHELL */
+.feature-nav{display:flex;gap:8px;padding:12px 20px;background:#0d0d0d;border-bottom:1px solid var(--border);overflow-x:auto}
+.feature-tab{white-space:nowrap;background:#151515;border:1px solid #292929;border-radius:9px;padding:12px 16px;color:#aaa;font-size:13px}
+.feature-tab.active{background:linear-gradient(135deg,#3a2b12,#17130c);border-color:var(--gold);color:var(--gold-light)}
+.feature-page{display:none;max-width:1100px;margin:0 auto}
+.feature-page.active{display:block}
+.feature-hero{padding:25px 4px 20px}.feature-hero h2,.studio-subheading h2{font-size:28px;margin:8px 0;color:#f6e7c4}.feature-hero p{color:var(--muted);line-height:1.6}.eyebrow{font-size:10px;letter-spacing:2px;color:var(--gold);font-weight:bold}
+.feature-card{background:linear-gradient(145deg,#171717,#101010);border:1px solid #34302a;border-radius:15px;padding:22px;max-width:760px;box-shadow:0 14px 40px #0005}
+.feature-card h3{margin:12px 0}.feature-card label{display:block;color:#d8c9a8;font-size:13px;margin:12px 0 7px}.feature-card textarea,.feature-card select,.feature-card input[type=file]{width:100%;background:#090909;color:var(--text);border:1px solid #39332a;border-radius:8px;padding:12px;margin:4px 0 12px}.feature-card textarea{resize:vertical;line-height:1.5}.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.notice,.file-info{color:#999;font-size:12px;line-height:1.6;margin-top:14px}.brief-output{white-space:pre-wrap;background:#090909;border:1px solid var(--border);border-radius:9px;padding:14px;margin-top:14px;color:#e7d6ad;font:13px/1.6 Arial}
+.record-limit{display:flex;flex-direction:column;gap:5px;padding:14px;background:#0b0b0b;border:1px solid #30291e;border-radius:10px;margin-bottom:14px}.record-limit strong{color:var(--gold-light)}.record-limit span{color:#999;font-size:12px}.record-clock{font-size:48px;font-variant-numeric:tabular-nums;text-align:center;letter-spacing:3px;padding:24px;color:#f3d58d}.record-actions{display:flex;gap:10px;justify-content:center}.recorder-card audio{width:100%;margin-top:18px}.download-link{display:inline-block;color:var(--gold-light);margin-top:14px}.voice-profile-mark{width:64px;height:64px;border:1px solid var(--gold);border-radius:50%;display:grid;place-items:center;color:var(--gold-light);font-size:30px;font-weight:bold}.studio-subheading{padding:10px 2px 4px}.workspace-nav{border:1px solid var(--border);border-radius:10px;padding:4px;margin:0 0 20px;display:flex;gap:3px}.workspace-nav .nav-tab{padding:10px 14px}
+@media(max-width:700px){.feature-nav{padding:9px;gap:6px}.feature-tab{font-size:11px;padding:10px 12px}.feature-card{padding:16px}.feature-hero h2{font-size:23px}.form-grid{grid-template-columns:1fr}.record-clock{font-size:40px}.studio-subheading h2{font-size:22px}}
+
+/* VOCAL REMOVER / STEM SEPARATION */
+.stem-card { max-width: 900px; }
+.stem-card > input[type="file"] { width: 100%; margin: 12px 0; padding: 12px; background: var(--panel2); border: 1px dashed var(--border); border-radius: 8px; color: var(--text); }
+.stem-mode-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 18px 0; }
+.stem-mode { display: grid; gap: 7px; padding: 16px; background: var(--panel2); border: 1px solid var(--gold); border-radius: 9px; }
+.stem-mode strong { color: var(--gold-light); }
+.stem-mode small, .stem-result-row small { color: var(--muted); font-size: 12px; }
+.stem-icon { font-size: 24px; color: var(--gold); }
+#separateStemsBtn:disabled { opacity: .45; cursor: not-allowed; }
+.stem-results { max-width: 900px; margin-top: 16px; }
+.stem-results h3 { color: var(--gold-light); margin-bottom: 12px; }
+.stem-result-row { display: grid; grid-template-columns: minmax(140px, 1fr) minmax(180px, 2fr) auto; align-items: center; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--border); }
+.stem-result-row > div { display: grid; gap: 5px; }
+.stem-result-row audio { width: 100%; }
+@media (max-width: 640px) { .stem-mode-grid { grid-template-columns: 1fr; } .stem-result-row { grid-template-columns: 1fr; } .stem-result-row audio { width: 100%; } }

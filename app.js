@@ -1369,3 +1369,156 @@ if ("serviceWorker" in navigator) {
       .catch(error => console.log("Service worker:", error));
   });
 }
+
+/* ==========================================
+   NEW FEATURE NAVIGATION + VOICE CAPTURE
+========================================== */
+document.querySelectorAll('.feature-tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.feature-tab').forEach(item => item.classList.remove('active'));
+    document.querySelectorAll('.feature-page').forEach(page => page.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById(tab.dataset.feature)?.classList.add('active');
+  });
+});
+
+const voiceDuration = document.getElementById('recordDuration');
+const voiceClock = document.getElementById('recordClock');
+const voiceStatus = document.getElementById('recordStatus');
+const startVoiceBtn = document.getElementById('startVoiceRecord');
+const stopVoiceBtn = document.getElementById('stopVoiceRecord');
+const voicePreview = document.getElementById('voicePreview');
+const voiceDownload = document.getElementById('downloadVoiceSample');
+let voiceRecorder = null;
+let voiceStream = null;
+let voiceChunks = [];
+let voiceStartedAt = 0;
+let voiceTimer = null;
+let voiceStopTimer = null;
+let voiceBlobUrl = null;
+
+function showVoiceTime(seconds) {
+  const safe = Math.max(0, Math.floor(seconds));
+  voiceClock.textContent = `${String(Math.floor(safe / 60)).padStart(2,'0')}:${String(safe % 60).padStart(2,'0')}`;
+}
+function finishVoiceRecording() {
+  if (voiceRecorder && voiceRecorder.state !== 'inactive') voiceRecorder.stop();
+  clearInterval(voiceTimer);
+  clearTimeout(voiceStopTimer);
+  if (voiceStream) voiceStream.getTracks().forEach(track => track.stop());
+  voiceStream = null;
+  startVoiceBtn.disabled = false;
+  stopVoiceBtn.disabled = true;
+}
+startVoiceBtn?.addEventListener('click', async () => {
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+    voiceStatus.textContent = 'This browser cannot record audio here. Open the installed studio over HTTPS and try again.';
+    return;
+  }
+  try {
+    voiceStream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    voiceChunks = [];
+    const mime = ['audio/webm;codecs=opus','audio/webm','audio/mp4'].find(type => MediaRecorder.isTypeSupported(type));
+    voiceRecorder = new MediaRecorder(voiceStream, mime ? {mimeType:mime} : undefined);
+    voiceRecorder.ondataavailable = event => { if (event.data?.size) voiceChunks.push(event.data); };
+    voiceRecorder.onstop = () => {
+      const blob = new Blob(voiceChunks, {type:voiceRecorder.mimeType || 'audio/webm'});
+      if (voiceBlobUrl) URL.revokeObjectURL(voiceBlobUrl);
+      voiceBlobUrl = URL.createObjectURL(blob);
+      voicePreview.src = voiceBlobUrl;
+      voicePreview.hidden = false;
+      voiceDownload.href = voiceBlobUrl;
+      voiceDownload.download = `fosky-raw-voice.${blob.type.includes('mp4') ? 'mp4' : 'webm'}`;
+      voiceDownload.hidden = false;
+      document.getElementById('voiceProfileStatus').textContent = `Raw sample captured (${Math.round(blob.size/1024)} KB). This is a recording, not yet an AI voice model.`;
+      voiceStatus.textContent = 'Recording saved in this session. Preview it or download a copy before leaving this page.';
+    };
+    voiceRecorder.start(250);
+    voiceStartedAt = Date.now();
+    const limit = Number(voiceDuration.value);
+    startVoiceBtn.disabled = true;
+    stopVoiceBtn.disabled = false;
+    voiceStatus.textContent = 'Recording in progress. Keep speaking naturally.';
+    showVoiceTime(0);
+    voiceTimer = setInterval(() => showVoiceTime((Date.now()-voiceStartedAt)/1000), 200);
+    voiceStopTimer = setTimeout(finishVoiceRecording, limit*1000);
+  } catch (error) {
+    voiceStatus.textContent = error.name === 'NotAllowedError' ? 'Microphone permission was denied. Allow microphone access in your browser settings and try again.' : `Could not start recording: ${error.message}`;
+  }
+});
+stopVoiceBtn?.addEventListener('click', finishVoiceRecording);
+document.getElementById('goRecordBtn')?.addEventListener('click', () => {
+  document.querySelector('[data-feature="raw-recording"]')?.click();
+});
+
+document.getElementById('prepareSongBtn')?.addEventListener('click', () => {
+  const idea = document.getElementById('songIdea').value.trim();
+  if (!idea) { document.getElementById('songBriefStatus').textContent = 'Add a song idea first.'; return; }
+  const brief = `FOSKY STUDIO — SONG BRIEF\n\nIdea: ${idea}\nGenre: ${document.getElementById('songGenre').value}\nMood: ${document.getElementById('songMood').value}\n\nStatus: Ready for AI music-provider integration.`;
+  const output = document.getElementById('songBrief');
+  output.textContent = brief;
+  output.hidden = false;
+  document.getElementById('songBriefStatus').textContent = 'Your creative brief is prepared. No song audio has been generated yet.';
+});
+document.getElementById('masterUpload')?.addEventListener('change', event => {
+  const file = event.target.files?.[0];
+  document.getElementById('masterFileInfo').textContent = file ? `${file.name} • ${(file.size/1024/1024).toFixed(2)} MB` : 'No audio selected.';
+});
+document.getElementById('prepareMasterBtn')?.addEventListener('click', () => {
+  const file = document.getElementById('masterUpload').files?.[0];
+  document.getElementById('masterStatus').textContent = file ? `${file.name} is selected. The mastering provider still needs to be connected before processing can begin.` : 'Choose an audio file first.';
+});
+
+/* ==========================================
+   VOCAL REMOVER — STEM SEPARATION HANDOFF
+   Processing is intentionally not simulated.
+   Secure backend contract: POST /api/stems/separate
+========================================== */
+const stemUpload = $("stemUpload");
+const stemFileInfo = $("stemFileInfo");
+const stemStatus = $("stemStatus");
+const separateStemsBtn = $("separateStemsBtn");
+let selectedStemFile = null;
+let stemResultUrls = [];
+
+stemUpload?.addEventListener("change", event => {
+  selectedStemFile = event.target.files?.[0] || null;
+  if (!selectedStemFile) {
+    stemFileInfo.textContent = "No song selected.";
+    separateStemsBtn.disabled = true;
+    stemStatus.textContent = "Choose an audio file to prepare your separation.";
+    return;
+  }
+  const maxBytes = 150 * 1024 * 1024;
+  if (!selectedStemFile.type.startsWith("audio/")) {
+    selectedStemFile = null;
+    stemUpload.value = "";
+    stemFileInfo.textContent = "That file is not recognized as audio.";
+    separateStemsBtn.disabled = true;
+    return;
+  }
+  if (selectedStemFile.size > maxBytes) {
+    selectedStemFile = null;
+    stemUpload.value = "";
+    stemFileInfo.textContent = "File is too large. Choose an audio file under 150 MB.";
+    separateStemsBtn.disabled = true;
+    return;
+  }
+  stemFileInfo.textContent = `${selectedStemFile.name} • ${(selectedStemFile.size / 1024 / 1024).toFixed(2)} MB`;
+  separateStemsBtn.disabled = false;
+  stemStatus.textContent = "Song selected. The app is ready for the secure stem-separation service, which is not connected yet.";
+});
+
+separateStemsBtn?.addEventListener("click", async () => {
+  if (!selectedStemFile) {
+    stemStatus.textContent = "Choose your original song first.";
+    return;
+  }
+  // Do not send private audio to an unconfigured or guessed third-party URL.
+  // The production backend will be configured after the provider is selected.
+  stemStatus.textContent = "Your song is ready, but separation cannot start yet: the secure AI stem-separation backend has not been connected. No audio has been uploaded.";
+});
+
+window.addEventListener("beforeunload", () => {
+  stemResultUrls.forEach(url => URL.revokeObjectURL(url));
+});

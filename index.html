@@ -41,15 +41,79 @@
     </header>
 
     <!-- MAIN NAVIGATION -->
-    <nav class="workspace-nav">
-      <button class="nav-tab active" data-page="arrangement">Arrangement</button>
-      <button class="nav-tab" data-page="editing">Audio Editing</button>
-      <button class="nav-tab" data-page="mixer">Mixer</button>
-      <button class="nav-tab" data-page="mastering">Mastering</button>
+    <nav class="feature-nav" aria-label="Studio sections">
+      <button class="feature-tab" data-feature="ai-song">AI Song Creator</button>
+      <button class="feature-tab" data-feature="raw-recording">Raw Recording</button>
+      <button class="feature-tab" data-feature="ai-mastering">AI Mastering</button>
+      <button class="feature-tab active" data-feature="professional-studio">Professional Studio</button>
+      <button class="feature-tab" data-feature="my-voice">My AI Voice</button>
+      <button class="feature-tab" data-feature="vocal-remover">Vocal Remover</button>
     </nav>
 
-    <!-- ARRANGEMENT WORKSPACE -->
     <main>
+      <section class="feature-page" id="ai-song">
+        <div class="feature-hero"><span class="eyebrow">FOSKY AI LAB</span><h2>AI Song Creator</h2><p>Turn an idea, mood or lyric into a song.</p></div>
+        <div class="feature-card">
+          <label for="songIdea">Describe the song you want</label>
+          <textarea id="songIdea" rows="4" placeholder="Example: Afro-fusion, emotional but confident, about chasing my dreams..."></textarea>
+          <div class="form-grid"><label>Genre<select id="songGenre"><option>Afro-fusion</option><option>Afrobeats</option><option>Afro-R&B</option><option>Hip-hop</option><option>Gospel</option><option>Pop</option><option>Dancehall</option></select></label><label>Mood<select id="songMood"><option>Inspirational</option><option>Emotional</option><option>Romantic</option><option>Energetic</option><option>Dark</option><option>Celebratory</option></select></label></div>
+          <button class="gold-button" id="prepareSongBtn">Prepare song brief</button><p class="notice" id="songBriefStatus">AI generation will be enabled after we connect a secure music-generation provider. This button currently prepares your creative brief only.</p>
+          <pre class="brief-output" id="songBrief" hidden></pre>
+        </div>
+      </section>
+
+      <section class="feature-page" id="raw-recording">
+        <div class="feature-hero"><span class="eyebrow">VOICE CAPTURE</span><h2>Raw Recording</h2><p>Record a clean voice sample for your studio projects and future voice profile.</p></div>
+        <div class="feature-card recorder-card">
+          <div class="record-limit"><strong>30–60 seconds</strong><span>Use a quiet room. Keep the phone close, but not directly against your mouth.</span></div>
+          <label for="recordDuration">Recording length</label><select id="recordDuration"><option value="30">30 seconds</option><option value="45">45 seconds</option><option value="60" selected>60 seconds</option></select>
+          <div class="record-clock" id="recordClock">00:00</div>
+          <div class="record-actions"><button class="gold-button" id="startVoiceRecord">● Start recording</button><button id="stopVoiceRecord" disabled>Stop</button></div>
+          <audio id="voicePreview" controls hidden></audio>
+          <a id="downloadVoiceSample" class="download-link" hidden download="fosky-raw-voice.webm">Download voice sample</a>
+          <p class="notice" id="recordStatus" role="status">Microphone permission is requested only when you press Start recording. Recording works on HTTPS or localhost.</p>
+        </div>
+      </section>
+
+      <section class="feature-page" id="ai-mastering">
+        <div class="feature-hero"><span class="eyebrow">FINAL SOUND</span><h2>AI Mastering</h2><p>Prepare a finished mix for professional loudness, clarity and balance.</p></div>
+        <div class="feature-card"><label for="masterUpload">Choose your mixed song</label><input type="file" id="masterUpload" accept="audio/*"><div id="masterFileInfo" class="file-info">No audio selected.</div><button id="prepareMasterBtn" class="gold-button">Prepare mastering session</button><p class="notice" id="masterStatus">The AI mastering provider is not connected yet. We will not pretend to master or alter your audio until the secure service is integrated.</p></div>
+      </section>
+
+      <section class="feature-page" id="vocal-remover">
+        <div class="feature-hero"><span class="eyebrow">REMIX WORKSPACE</span><h2>Vocal Remover</h2><p>Separate a finished song into an instrumental beat and an isolated vocal so you can remix them independently.</p></div>
+        <div class="feature-card stem-card">
+          <label for="stemUpload">Choose the original song</label>
+          <input type="file" id="stemUpload" accept="audio/*">
+          <div id="stemFileInfo" class="file-info">No song selected.</div>
+          <div class="stem-mode-grid">
+            <div class="stem-mode selected"><span class="stem-icon">♫</span><strong>Instrumental / Beat</strong><small>Music with the lead vocal removed</small></div>
+            <div class="stem-mode selected"><span class="stem-icon">🎙</span><strong>Vocal</strong><small>Isolated lead vocal for remixing</small></div>
+          </div>
+          <button id="separateStemsBtn" class="gold-button" disabled>Separate vocals and beat</button>
+          <p class="notice" id="stemStatus" role="status">Select an audio file to prepare your separation. The stem-separation engine still needs a secure AI processing backend before it can produce the two files.</p>
+        </div>
+        <div class="feature-card stem-results" id="stemResults" hidden>
+          <h3>Your separated tracks</h3>
+          <div class="stem-result-row"><div><strong>Instrumental / Beat</strong><small>Use as the remix backing track</small></div><audio id="instrumentalPreview" controls></audio><a id="downloadInstrumental" class="download-link" download="fosky-instrumental.wav">Save beat</a></div>
+          <div class="stem-result-row"><div><strong>Isolated Vocal</strong><small>Use for vocal edits and remixing</small></div><audio id="vocalPreview" controls></audio><a id="downloadVocal" class="download-link" download="fosky-vocal.wav">Save vocal</a></div>
+          <p class="notice">When processing is connected, both stems will be downloadable separately and importable into Professional Studio as two independent tracks.</p>
+        </div>
+      </section>
+
+      <section class="feature-page" id="my-voice">
+        <div class="feature-hero"><span class="eyebrow">PERSONAL VOICE PROFILE</span><h2>My AI Voice</h2><p>Your personal voice profile, managed privately.</p></div>
+        <div class="feature-card"><div class="voice-profile-mark">F</div><h3>Voice profile setup</h3><p class="notice">Your raw recording will be the starting sample. Voice-model creation is not active yet; it requires a dedicated provider, clear consent and secure storage.</p><button id="goRecordBtn" class="gold-button">Record my voice</button><div class="file-info" id="voiceProfileStatus">No voice profile created.</div></div>
+      </section>
+
+      <section class="feature-page active" id="professional-studio">
+        <div class="studio-subheading"><div><span class="eyebrow">YOUR AUDIO WORKSPACE</span><h2>Professional Studio</h2></div></div>
+        <nav class="workspace-nav" aria-label="Professional studio tools">
+          <button class="nav-tab active" data-page="arrangement">Arrangement</button>
+          <button class="nav-tab" data-page="editing">Audio Editing</button>
+          <button class="nav-tab" data-page="mixer">Mixer</button>
+          <button class="nav-tab" data-page="mastering">Mastering</button>
+        </nav>
 
       <section class="workspace-page active" id="arrangement">
 
@@ -289,7 +353,7 @@
         </div>
 
       </section>
-
+      </section>
     </main>
 
     <!-- BOTTOM STATUS -->
