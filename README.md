@@ -44,3 +44,19 @@ Upload the contents of this folder to a GitHub repository and enable GitHub Page
 - Includes separate preview/download result slots for each stem, ready for the processing response.
 - Actual separation is not active yet. It requires a secure backend endpoint (`POST /api/stems/separate`) connected to a licensed/authorized stem-separation model. The current UI does not upload audio or fake completed results.
 - Once the backend is integrated, both returned stems should be saved separately and offered for import into Professional Studio as independent tracks.
+
+
+## V5 — lyrics, personal voice selection and AI raw vocal workflow
+- AI Song Creator now requires a lyrics field and includes genre, mood, song type, vocal delivery and a personal voice-profile selector.
+- The 30–60 second personal voice reference recording is embedded inside AI Song Creator rather than a separate My AI Voice page.
+- The former Raw Recording section is now AI Raw Vocal: lyrics + uploaded beat + selected voice + genre/style, intended to generate a dry vocal-only file for the user to download and master independently.
+- The voice sample currently exists only in the browser session and is selectable as a reference in the UI; it is not yet a trained voice-cloning model.
+- AI song generation, voice training/cloning and raw-vocal generation are not active until a secure provider/backend is connected. No fake output is generated.
+
+
+## V6 — integrated AI Song Creator
+- Reworked the mobile song creator around Lyrics, Styles and Audio controls, based on the user's supplied reference screenshot.
+- Removed the standalone Raw Recording / Raw Vocal navigation page. Creation mode now switches between Full Song and Raw Vocal Only inside the same creator.
+- Lyrics and personal voice selection are part of the same creation brief. Raw Vocal Only requires an uploaded beat.
+- Personal voice sample is stored locally in the browser using IndexedDB and restored into the voice selector on the same browser/device. It remains a reference recording, not a trained clone.
+- AI song generation, voice cloning and dry raw-vocal rendering still require a secure AI provider/backend; the interface does not fake generated audio.

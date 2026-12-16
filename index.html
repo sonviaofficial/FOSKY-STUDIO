@@ -43,35 +43,67 @@
     <!-- MAIN NAVIGATION -->
     <nav class="feature-nav" aria-label="Studio sections">
       <button class="feature-tab" data-feature="ai-song">AI Song Creator</button>
-      <button class="feature-tab" data-feature="raw-recording">Raw Recording</button>
+      
       <button class="feature-tab" data-feature="ai-mastering">AI Mastering</button>
       <button class="feature-tab active" data-feature="professional-studio">Professional Studio</button>
-      <button class="feature-tab" data-feature="my-voice">My AI Voice</button>
       <button class="feature-tab" data-feature="vocal-remover">Vocal Remover</button>
     </nav>
 
     <main>
       <section class="feature-page" id="ai-song">
-        <div class="feature-hero"><span class="eyebrow">FOSKY AI LAB</span><h2>AI Song Creator</h2><p>Turn an idea, mood or lyric into a song.</p></div>
-        <div class="feature-card">
-          <label for="songIdea">Describe the song you want</label>
-          <textarea id="songIdea" rows="4" placeholder="Example: Afro-fusion, emotional but confident, about chasing my dreams..."></textarea>
-          <div class="form-grid"><label>Genre<select id="songGenre"><option>Afro-fusion</option><option>Afrobeats</option><option>Afro-R&B</option><option>Hip-hop</option><option>Gospel</option><option>Pop</option><option>Dancehall</option></select></label><label>Mood<select id="songMood"><option>Inspirational</option><option>Emotional</option><option>Romantic</option><option>Energetic</option><option>Dark</option><option>Celebratory</option></select></label></div>
-          <button class="gold-button" id="prepareSongBtn">Prepare song brief</button><p class="notice" id="songBriefStatus">AI generation will be enabled after we connect a secure music-generation provider. This button currently prepares your creative brief only.</p>
-          <pre class="brief-output" id="songBrief" hidden></pre>
-        </div>
-      </section>
+        <div class="feature-hero"><span class="eyebrow">FOSKY AI LAB</span><h2>AI Song Creator</h2><p>Give the AI your lyrics, sound direction, beat and your own voice.</p></div>
+        <div class="creator-shell">
+          <div class="creator-topline">
+            <label class="model-picker">Creation mode
+              <select id="creationMode"><option value="full-song">Full Song</option><option value="raw-vocal">Raw Vocal Only</option></select>
+            </label>
+            <label class="model-picker">AI model
+              <select id="songModel"><option value="provider-default">Provider default (when connected)</option><option value="lyrics-led">Lyrics-led performance</option></select>
+            </label>
+          </div>
+          <div class="creator-composer">
+            <div class="composer-tools">
+              <button type="button" class="tool-chip" id="lyricsFocusBtn">♫ &nbsp; Lyrics</button>
+              <button type="button" class="tool-chip" id="stylesFocusBtn">◎ &nbsp; Styles</button>
+              <label class="tool-chip upload-chip" for="songAudioUpload">◖ &nbsp; Audio</label>
+              <input type="file" id="songAudioUpload" accept="audio/*" hidden>
+            </div>
+            <label class="sr-only" for="songLyrics">Lyrics</label>
+            <textarea id="songLyrics" class="lyrics-editor" rows="11" placeholder="Write or paste your lyrics here...
 
-      <section class="feature-page" id="raw-recording">
-        <div class="feature-hero"><span class="eyebrow">VOICE CAPTURE</span><h2>Raw Recording</h2><p>Record a clean voice sample for your studio projects and future voice profile.</p></div>
-        <div class="feature-card recorder-card">
-          <div class="record-limit"><strong>30–60 seconds</strong><span>Use a quiet room. Keep the phone close, but not directly against your mouth.</span></div>
-          <label for="recordDuration">Recording length</label><select id="recordDuration"><option value="30">30 seconds</option><option value="45">45 seconds</option><option value="60" selected>60 seconds</option></select>
-          <div class="record-clock" id="recordClock">00:00</div>
-          <div class="record-actions"><button class="gold-button" id="startVoiceRecord">● Start recording</button><button id="stopVoiceRecord" disabled>Stop</button></div>
-          <audio id="voicePreview" controls hidden></audio>
-          <a id="downloadVoiceSample" class="download-link" hidden download="fosky-raw-voice.webm">Download voice sample</a>
-          <p class="notice" id="recordStatus" role="status">Microphone permission is requested only when you press Start recording. Recording works on HTTPS or localhost.</p>
+[Verse 1]
+...
+
+[Chorus]
+..."></textarea>
+            <div class="composer-footer"><span id="lyricsCount">0 characters</span><span id="songAudioInfo">No audio reference added</span></div>
+          </div>
+          <div class="creator-fields">
+            <label for="songStyles">Styles <span>Genre, mood, instruments, era, energy and vocal direction</span></label>
+            <input id="songStyles" type="text" placeholder="Afrobeats, emotional street-pop, warm guitar, deep bass, melodic male vocal">
+            <label for="songIdea">Describe your song <span>Optional creative direction</span></label>
+            <textarea id="songIdea" rows="3" placeholder="Describe the sound, story, arrangement and feeling you want..."></textarea>
+            <div class="form-grid"><label>Genre<select id="songGenre"><option>Afrobeats</option><option>Afro-fusion</option><option>Afro-R&B</option><option>Hip-hop</option><option>Street-pop</option><option>Gospel</option><option>Pop</option><option>Dancehall</option></select></label><label>Mood<select id="songMood"><option>Emotional</option><option>Inspirational</option><option>Romantic</option><option>Energetic</option><option>Dark</option><option>Celebratory</option></select></label></div>
+            <div class="form-grid"><label>Song type<select id="songType"><option>Full song</option><option>Melodic Afrobeats</option><option>Rap / street-hop</option><option>Sung vocal</option><option>Chorus / hook only</option></select></label><label>Vocal delivery<select id="songDelivery"><option>Natural and expressive</option><option>Melodic singing</option><option>Rap</option><option>Afro-street delivery</option><option>Soft / emotional</option></select></label></div>
+          </div>
+          <div class="voice-profile-panel">
+            <div class="voice-panel-heading"><div><span class="eyebrow">YOUR PERSONAL SOUND</span><h3>My AI Voice</h3><p>Record a short sample of your own singing voice, then select this profile before creating a song.</p></div><span class="voice-symbol">♫</span></div>
+            <label for="songVoiceSelect">Voice profile</label><select id="songVoiceSelect"><option value="">No personal voice profile saved yet</option></select>
+            <details class="voice-record-details"><summary>Record or update my voice profile (30–60 seconds)</summary>
+              <div class="record-limit"><strong>Sing naturally for 30–60 seconds</strong><span>Use your own voice. A clean sample helps a compatible voice model learn your vocal character.</span></div>
+              <label for="recordDuration">Sample length</label><select id="recordDuration"><option value="30">30 seconds</option><option value="45">45 seconds</option><option value="60" selected>60 seconds</option></select>
+              <div class="record-clock" id="recordClock">00:00</div>
+              <div class="record-actions"><button class="gold-button" id="startVoiceRecord">● Record my voice</button><button id="stopVoiceRecord" disabled>Stop</button></div>
+              <audio id="voicePreview" controls hidden></audio>
+              <a id="downloadVoiceSample" class="download-link" hidden download="fosky-voice-reference.webm">Download voice sample</a>
+              <div class="file-info" id="voiceProfileStatus">No voice sample recorded yet.</div>
+              <p class="notice" id="recordStatus" role="status">Your sample will be kept in this browser. It is a voice reference recording, not a trained AI voice model yet.</p>
+            </details>
+          </div>
+          <div class="creator-mode-note" id="creationModeNote">Full Song creates a complete song with vocals and production when an AI provider is connected.</div>
+          <button class="create-song-button" id="prepareSongBtn">✦ &nbsp; Create</button>
+          <p class="notice" id="songBriefStatus" role="status">AI generation and voice cloning are not connected yet. Your settings can be prepared, but no song will be generated until a secure AI provider is connected.</p>
+          <pre class="brief-output" id="songBrief" hidden></pre>
         </div>
       </section>
 
@@ -99,11 +131,6 @@
           <div class="stem-result-row"><div><strong>Isolated Vocal</strong><small>Use for vocal edits and remixing</small></div><audio id="vocalPreview" controls></audio><a id="downloadVocal" class="download-link" download="fosky-vocal.wav">Save vocal</a></div>
           <p class="notice">When processing is connected, both stems will be downloadable separately and importable into Professional Studio as two independent tracks.</p>
         </div>
-      </section>
-
-      <section class="feature-page" id="my-voice">
-        <div class="feature-hero"><span class="eyebrow">PERSONAL VOICE PROFILE</span><h2>My AI Voice</h2><p>Your personal voice profile, managed privately.</p></div>
-        <div class="feature-card"><div class="voice-profile-mark">F</div><h3>Voice profile setup</h3><p class="notice">Your raw recording will be the starting sample. Voice-model creation is not active yet; it requires a dedicated provider, clear consent and secure storage.</p><button id="goRecordBtn" class="gold-button">Record my voice</button><div class="file-info" id="voiceProfileStatus">No voice profile created.</div></div>
       </section>
 
       <section class="feature-page active" id="professional-studio">

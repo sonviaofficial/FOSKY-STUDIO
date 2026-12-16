@@ -1421,7 +1421,7 @@ startVoiceBtn?.addEventListener('click', async () => {
     const mime = ['audio/webm;codecs=opus','audio/webm','audio/mp4'].find(type => MediaRecorder.isTypeSupported(type));
     voiceRecorder = new MediaRecorder(voiceStream, mime ? {mimeType:mime} : undefined);
     voiceRecorder.ondataavailable = event => { if (event.data?.size) voiceChunks.push(event.data); };
-    voiceRecorder.onstop = () => {
+    voiceRecorder.onstop = async () => {
       const blob = new Blob(voiceChunks, {type:voiceRecorder.mimeType || 'audio/webm'});
       if (voiceBlobUrl) URL.revokeObjectURL(voiceBlobUrl);
       voiceBlobUrl = URL.createObjectURL(blob);
@@ -1430,8 +1430,14 @@ startVoiceBtn?.addEventListener('click', async () => {
       voiceDownload.href = voiceBlobUrl;
       voiceDownload.download = `fosky-raw-voice.${blob.type.includes('mp4') ? 'mp4' : 'webm'}`;
       voiceDownload.hidden = false;
-      document.getElementById('voiceProfileStatus').textContent = `Raw sample captured (${Math.round(blob.size/1024)} KB). This is a recording, not yet an AI voice model.`;
-      voiceStatus.textContent = 'Recording saved in this session. Preview it or download a copy before leaving this page.';
+      const profileName = `My Voice (${new Date().toLocaleDateString()})`;
+      const profileId = 'fosky-personal-voice';
+      const voiceSelect = document.getElementById('songVoiceSelect');
+      voiceSelect.innerHTML = `<option value="">Select a voice profile</option><option value="${profileId}">${profileName} — sample recorded</option>`;
+      voiceSelect.value = profileId;
+      document.getElementById('voiceProfileStatus').textContent = `Voice sample captured (${Math.round(blob.size/1024)} KB). Selected for this song. This is a reference sample, not yet a trained AI voice model.`;
+      voiceStatus.textContent = 'Voice sample recorded and selected. Keep a copy using Download voice sample. AI voice training still requires a connected provider.';
+      try { await saveVoiceSample(blob, profileName); } catch (e) { voiceStatus.textContent += ' Browser storage was unavailable; download a backup copy.'; }
     };
     voiceRecorder.start(250);
     voiceStartedAt = Date.now();
@@ -1447,19 +1453,81 @@ startVoiceBtn?.addEventListener('click', async () => {
   }
 });
 stopVoiceBtn?.addEventListener('click', finishVoiceRecording);
-document.getElementById('goRecordBtn')?.addEventListener('click', () => {
-  document.querySelector('[data-feature="raw-recording"]')?.click();
+
+
+// Persist the user's own voice reference locally in this browser (never uploaded here).
+function openVoiceDB() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open('fosky-studio-private', 1);
+    request.onupgradeneeded = () => request.result.createObjectStore('voiceSamples');
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+async function saveVoiceSample(blob, name) {
+  const db = await openVoiceDB();
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction('voiceSamples', 'readwrite');
+    tx.objectStore('voiceSamples').put({blob, name, savedAt: Date.now()}, 'personal');
+    tx.oncomplete = resolve; tx.onerror = () => reject(tx.error);
+  });
+  db.close();
+}
+async function restoreVoiceSample() {
+  try {
+    const db = await openVoiceDB();
+    const item = await new Promise((resolve, reject) => {
+      const req = db.transaction('voiceSamples').objectStore('voiceSamples').get('personal');
+      req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error);
+    });
+    db.close();
+    if (!item?.blob) return;
+    if (voiceBlobUrl) URL.revokeObjectURL(voiceBlobUrl);
+    voiceBlobUrl = URL.createObjectURL(item.blob);
+    voicePreview.src = voiceBlobUrl; voicePreview.hidden = false;
+    voiceDownload.href = voiceBlobUrl; voiceDownload.hidden = false;
+    voiceDownload.download = `fosky-voice-reference.${item.blob.type.includes('mp4') ? 'mp4' : 'webm'}`;
+    const select = document.getElementById('songVoiceSelect');
+    select.innerHTML = `<option value="">Select a voice profile</option><option value="fosky-personal-voice">${item.name || 'My Voice'} — saved sample</option>`;
+    document.getElementById('voiceProfileStatus').textContent = 'Your voice reference is saved in this browser. It is not yet a trained AI voice model.';
+  } catch (e) { console.warn('Could not restore local voice sample', e); }
+}
+restoreVoiceSample();
+
+const songAudioUpload = document.getElementById('songAudioUpload');
+songAudioUpload?.addEventListener('change', event => {
+  const file = event.target.files?.[0];
+  document.getElementById('songAudioInfo').textContent = file ? `${file.name} • ${(file.size/1024/1024).toFixed(2)} MB` : 'No audio reference added';
+});
+const lyricsEditor = document.getElementById('songLyrics');
+lyricsEditor?.addEventListener('input', () => { document.getElementById('lyricsCount').textContent = `${lyricsEditor.value.length} characters`; });
+document.getElementById('lyricsFocusBtn')?.addEventListener('click', () => lyricsEditor.focus());
+document.getElementById('stylesFocusBtn')?.addEventListener('click', () => document.getElementById('songStyles').focus());
+const creationMode = document.getElementById('creationMode');
+creationMode?.addEventListener('change', () => {
+  const raw = creationMode.value === 'raw-vocal';
+  document.getElementById('creationModeNote').textContent = raw
+    ? 'Raw Vocal Only creates a dry vocal performance from your lyrics, selected personal voice and uploaded beat. You download the vocal and master it yourself. Upload your beat using Audio above.'
+    : 'Full Song creates a complete song with vocals and production when an AI provider is connected.';
+  document.getElementById('prepareSongBtn').innerHTML = raw ? '✦ &nbsp; Create Raw Vocal' : '✦ &nbsp; Create';
 });
 
 document.getElementById('prepareSongBtn')?.addEventListener('click', () => {
-  const idea = document.getElementById('songIdea').value.trim();
-  if (!idea) { document.getElementById('songBriefStatus').textContent = 'Add a song idea first.'; return; }
-  const brief = `FOSKY STUDIO — SONG BRIEF\n\nIdea: ${idea}\nGenre: ${document.getElementById('songGenre').value}\nMood: ${document.getElementById('songMood').value}\n\nStatus: Ready for AI music-provider integration.`;
-  const output = document.getElementById('songBrief');
-  output.textContent = brief;
-  output.hidden = false;
-  document.getElementById('songBriefStatus').textContent = 'Your creative brief is prepared. No song audio has been generated yet.';
+  const lyrics = lyricsEditor.value.trim();
+  const voice = document.getElementById('songVoiceSelect').value;
+  const mode = creationMode.value;
+  const audioFile = songAudioUpload.files?.[0];
+  const status = document.getElementById('songBriefStatus');
+  if (!lyrics) { status.textContent = 'Add your lyrics first. The AI will use these lyrics to create your song.'; lyricsEditor.focus(); return; }
+  if (!voice) { status.textContent = 'Record and select your personal voice profile first, or choose another supported voice when the AI provider is connected.'; return; }
+  if (mode === 'raw-vocal' && !audioFile) { status.textContent = 'For Raw Vocal Only, upload your beat/instrumental using the Audio button first.'; return; }
+  const brief = `FOSKY STUDIO — ${mode === 'raw-vocal' ? 'RAW VOCAL ONLY' : 'FULL SONG'}\n\nLyrics:\n${lyrics}\n\nStyles: ${document.getElementById('songStyles').value || 'Not specified'}\nDirection: ${document.getElementById('songIdea').value || 'Not specified'}\nGenre: ${document.getElementById('songGenre').value}\nMood: ${document.getElementById('songMood').value}\nSong type: ${document.getElementById('songType').value}\nVocal delivery: ${document.getElementById('songDelivery').value}\nVoice profile: ${voice}\nAudio reference / beat: ${audioFile?.name || 'None'}\n\nStatus: Prepared for secure AI provider integration. No audio generated.`;
+  const output = document.getElementById('songBrief'); output.textContent = brief; output.hidden = false;
+  status.textContent = mode === 'raw-vocal'
+    ? 'Your lyrics, beat, styles and personal voice selection are ready. The voice-generation provider is not connected yet, so no raw vocal has been generated.'
+    : 'Your lyrics, styles and personal voice selection are ready. The AI song and voice provider is not connected yet, so no song has been generated.';
 });
+
 document.getElementById('masterUpload')?.addEventListener('change', event => {
   const file = event.target.files?.[0];
   document.getElementById('masterFileInfo').textContent = file ? `${file.name} • ${(file.size/1024/1024).toFixed(2)} MB` : 'No audio selected.';
